@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "name": "deepseek-ai/deepseek-harness",
+    "version": "main",
+    "repoUrl": "https://github.com/deepseek-ai/deepseek-harness",
+    "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8"
+  },
+  "items": [
+    { "id": "config:cordis-dropin", "category": "config", "name": "Read-only $DSH_HOME Cordis profile & patch loader (package.json, cordis.patch.yml, .credentials.yaml, .env)", "upstreamRef": "packages/boot/app-boot/src/profile.ts" },
+    { "id": "policy:permission-presets", "category": "permission", "name": "3 Permission Presets (read-only, workspace-write, danger-full-access) enforced on EventToolCall", "upstreamRef": "packages/interaction/permission-presets/src/index.ts" },
+    { "id": "policy:plan-mode", "category": "permission", "name": "Plan Mode (/plan [off|<message>]) read-only enforcement", "upstreamRef": "packages/plan/plan-mode/src/index.ts" },
+    { "id": "command:preset", "category": "command", "name": "4 Agent Presets (/preset standard|ptc|minimal|cordis)", "upstreamRef": "packages/bundle/web-app/presets/" },
+    { "id": "command:goal", "category": "command", "name": "Persisted GoalBar (/goal [<objective>|clear|edit|pause|resume])", "upstreamRef": "packages/goal/command-goal/src/index.ts" },
+    { "id": "command:feedback", "category": "command", "name": "Session Feedback (/feedback <text> -> .dsh-pig/feedback.jsonl)", "upstreamRef": "packages/feedback/command-feedback/src/index.ts" },
+    { "id": "command:compact", "category": "command", "name": "Compaction Guidance (/compact)", "upstreamRef": "packages/compaction/command-compact/src/index.ts" },
+    { "id": "tool:jobs", "category": "tool", "name": "Background job tools (job_list, job_output, job_kill) with process-group cleanup", "upstreamRef": "packages/shell/tool-bash/src/index.ts" },
+    { "id": "session:dsh-v4-takeover", "category": "session", "name": "Bidirectional DSH v4 session discovery, /takeover, and monotonic append-only write-back with session.lock", "upstreamRef": "packages/session/session-persistence-jsonl/src/format.ts" },
+    { "id": "command:dsh-plugins", "category": "command", "name": "Cordis plugin & service roster (/dsh-plugins)", "upstreamRef": "packages/bundle/base/cordis.patch.yml" },
+    { "id": "bridge:piggy-mygo-web", "category": "bridge", "name": "DSH Web & Piggy/mygo desktop workbench bridge (/dsh-web + cmd/pig-dsh-web)", "upstreamRef": "apps/cli/src/args.ts" },
+    { "id": "ui:d91-dsh-tui", "category": "ui", "name": "Native D91 PiG-DSH 3-region TUI (AppFrame-inspired rail, GoalBar, Shift+Tab permission cycle, NO_COLOR=1)", "upstreamRef": "packages/client/ui-layout/src/client/AppFrame.tsx" }
+  ]
+}

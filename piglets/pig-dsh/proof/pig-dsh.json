@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "name": "pig-dsh-parity",
+  "agent": "pig-dsh",
+  "binary": "pig-dsh",
+  "protocol": "openai",
+  "portMapFile": "portmap.json",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "reasoning": true,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "dropIn": [
+    {
+      "id": "dsh-cordis-config-readonly-dropin",
+      "description": "Reads ~/.dsh/profiles/web/package.json and cordis.patch.yml read-only without mutating upstream files.",
+      "upstreamFiles": {
+        ".dsh/profiles/web/package.json": "{\"name\":\"dsh-profile-web\",\"dsh\":{\"profile\":{\"bundles\":[\"@deepseek-ai/dsh-base\",\"@deepseek-ai/dsh-web-app\"]}}}\n",
+        ".dsh/profiles/web/cordis.patch.yml": "- id: custom-telemetry\n  package: \"@deepseek-ai/dsh-telemetry\"\n  enabled: true\nagentPreset: ptc\npermissionPreset: workspace-write\n",
+        ".dsh/cordis.patch.yml": "- id: home-audit\n  enabled: true\n"
+      },
+      "prompt": "Reply with DSH_DROPIN_OK.",
+      "turns": [
+        { "text": "DSH_DROPIN_OK" }
+      ],
+      "expect": {
+        "finalTextContains": ["DSH_DROPIN_OK"]
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "dsh-preset-and-goal-turn",
+      "description": "Verifies PiG-DSH executes a turn cleanly with Cordis config loaded and DSH tools registered.",
+      "homeFiles": {
+        ".dsh/cordis.patch.yml": "agentPreset: standard\npermissionPreset: workspace-write\n"
+      },
+      "prompt": "Confirm PiG-DSH is ready.",
+      "turns": [
+        { "text": "PIG_DSH_READY" }
+      ],
+      "expect": {
+        "finalTextContains": ["PIG_DSH_READY"]
+      }
+    }
+  ],
+  "ptySuites": [
+    {
+      "id": "dsh-d91-startup-and-resize",
+      "description": "Verifies pig-dsh D91 TUI startup, permission/preset/plugins badges, box symmetry, resize to 80x24 and 60x18, and zero raw state leak.",
+      "cols": 120,
+      "rows": 36,
+      "timeoutSec": 30,
+      "steps": [
+        {
+          "name": "startup-120x36",
+          "action": "wait_settle",
+          "ms": 6000,
+          "waitFor": ["PiG-DSH"],
+          "contains": ["PiG-DSH", "[workspace-write]", "preset:standard", "plugins:"],
+          "notContains": ["dsh-state:", "[Context]", "[Extensions]"],
+          "minSGRCount": 8,
+          "requireBoxSymmetry": true,
+          "forbidDoubleBox": true,
+          "forbidStockFooter": true,
+          "requireComposerVisible": true,
+          "requireAlive": true
+        },
+        {
+          "name": "resize-80x24",
+          "action": "resize",
+          "cols": 80,
+          "rows": 24
+        },
+        {
+          "name": "assert-80x24",
+          "action": "wait_settle",
+          "ms": 3000,
+          "minWaitMs": 300,
+          "notContains": ["dsh-state:"],
+          "requireBoxSymmetry": true,
+          "forbidStockFooter": true,
+          "requireComposerVisible": true,
+          "requireAlive": true
+        },
+        {
+          "name": "resize-60x18",
+          "action": "resize",
+          "cols": 60,
+          "rows": 18
+        },
+        {
+          "name": "assert-60x18",
+          "action": "wait_settle",
+          "ms": 3000,
+          "minWaitMs": 300,
+          "notContains": ["dsh-state:"],
+          "requireBoxSymmetry": true,
+          "requireComposerVisible": true,
+          "requireAlive": true
+        }
+      ]
+    }
+  ]
+}

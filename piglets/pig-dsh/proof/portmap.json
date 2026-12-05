@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "agent": "pig-dsh",
+  "inventoryFile": "inventory.json",
+  "entries": [
+    {
+      "id": "config:cordis-dropin",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/config.go", "symbol": "LoadDSHConfig" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestCordisConfigReadOnlyDropInAndOverlayPrecedence" }],
+      "proofCases": ["dropin/dsh-cordis-config-readonly-dropin"]
+    },
+    {
+      "id": "policy:permission-presets",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/config.go", "symbol": "EvaluateToolCall" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestPermissionPresetsAndPlanModeEnforcement" }],
+      "proofCases": ["e2e/dsh-preset-and-goal-turn"]
+    },
+    {
+      "id": "policy:plan-mode",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension.go", "symbol": "cmdPlan" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestPermissionPresetsAndPlanModeEnforcement" }]
+    },
+    {
+      "id": "command:preset",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension.go", "symbol": "cmdPreset" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestCordisConfigReadOnlyDropInAndOverlayPrecedence" }]
+    },
+    {
+      "id": "command:goal",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/goal.go", "symbol": "SaveGoal" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestGoalAndFeedbackPersistence" }]
+    },
+    {
+      "id": "command:feedback",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/goal.go", "symbol": "AppendFeedback" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestGoalAndFeedbackPersistence" }]
+    },
+    {
+      "id": "command:compact",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension.go", "symbol": "cmdCompact" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestGoalAndFeedbackPersistence" }]
+    },
+    {
+      "id": "tool:jobs",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/jobs.go", "symbol": "NewJobManager" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestJobManagerLifecycleOutputAndKill" }]
+    },
+    {
+      "id": "session:dsh-v4-takeover",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/sessions.go", "symbol": "AppendDSHTurn" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestDSHv4SessionDiscoveryAndAppendOnlyWriteBack" }]
+    },
+    {
+      "id": "command:dsh-plugins",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension.go", "symbol": "cmdPlugins" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestCordisConfigReadOnlyDropInAndOverlayPrecedence" }]
+    },
+    {
+      "id": "bridge:piggy-mygo-web",
+      "status": "PORTED",
+      "code": [{ "file": "cmd/pig-dsh-web/main.go", "symbol": "NewHandler" }],
+      "unitTests": [{ "file": "cmd/pig-dsh-web/main_test.go", "symbol": "TestBridgeHTTPHandlerHealthAndState" }]
+    },
+    {
+      "id": "ui:d91-dsh-tui",
+      "status": "PORTED",
+      "code": [{ "file": "piglets/pig-dsh/frontend/frontend.go", "symbol": "Frontend" }],
+      "unitTests": [{ "file": "piglets/pig-dsh/frontend/frontend_test.go", "symbol": "TestDSHFrontendStateGoalBarAndNoColorCompliance" }],
+      "proofCases": ["pty/dsh-d91-startup-and-resize"]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+name: pig-dsh
+description: "Unofficial Go port of DeepSeek Harness (dsh, MIT) as a fused PiG v0.9.0 Piglet with read-only $DSH_HOME Cordis profile/patch loader, 4 agent presets, 3 permission presets + Plan Mode, GoalBar, background job tools, bidirectional DSH v4 session takeover, native D91 PiG-DSH TUI, and Piggy/mygo web+desktop bridge."
+release:
+  version: 0.1.0
+build:
+  extensionRealization: fused
+  targets: [darwin/arm64, linux/amd64]
+
+tools: []
+
+packages:
+  pig-dsh: local:../../components/pig-dsh
+
+extensions:
+  - name: pig-dsh
+    origins: [package:pig-dsh]
+  - name: pig-mcp-adapter
+
+slots:
+  frontend:
+    member: ./frontend
+
+settings:
+  quietStartup: true
+
+strip:
+  commands:
+    - /bug
+    - /changelog
+    - /clone
+    - /debug
+    - /hotkeys
+    - /import
+    - /reload
+    - /scoped-models
+    - /session
+    - /share
+    - /thinking
+    - /tree
+    - /trust
