@@ -103,6 +103,7 @@ func (f *dshFrontend) Open(env fe.Env) (fe.Session, error) {
 		noColor:      noColor,
 		mouseEnabled: mouseEnabled,
 		railOpen:     false,
+		dockOpen:     false,
 		nodes: map[fe.Region][]treeNode{
 			fe.RegionMain:    nil,
 			fe.RegionDock:    nil,
@@ -162,10 +163,20 @@ type dshSession struct {
 	altActive    bool
 	suspended    bool
 	closed       bool
-	railOpen     bool
+
+	// AppFrame interactive rails & drawers
+	railOpen         bool
+	dockOpen         bool
+	lastRailOpened   string // "left" or "right" (used at 86 <= cols < 112 and < 86)
+	leftRailTab      int
+	leftRailSelected int
+	shortcutsOpen    bool
+	expandTools      bool
+	ctrlXPrefix      bool
 
 	nodes        map[fe.Region][]treeNode
 	theme        *fe.Theme
+	mark         *fe.Mark
 	sessionFile  string
 	programState string
 
@@ -179,6 +190,7 @@ type dshSession struct {
 
 	scrollOffset int
 	spinnerTick  int
+	workingSince time.Time
 	stopCh       chan struct{}
 	stopOnce     sync.Once
 	spinStopCh   chan struct{}
@@ -309,6 +321,14 @@ func (s *dshSession) Apply(frame fe.Frame) error {
 		}
 		s.theme = &t
 	}
+	if frame.Mark != nil {
+		cp := *frame.Mark
+		if len(frame.Mark.Pixels) > 0 {
+			cp.Pixels = make([]fe.MarkPixel, len(frame.Mark.Pixels))
+			copy(cp.Pixels, frame.Mark.Pixels)
+		}
+		s.mark = &cp
+	}
 
 	for _, op := range frame.Ops {
 		s.applyOpLocked(op)
@@ -434,17 +454,30 @@ func (s *dshSession) extractStateLocked(f fe.Footer) fe.Footer {
 	return f
 }
 
-func (s *dshSession) hasWorkingLocked() bool {
+func (s *dshSession) activeWorkingLocked() *fe.Working {
 	for _, n := range s.nodes[fe.RegionDock] {
-		if _, ok := n.Node.(fe.Working); ok {
-			return true
+		if w, ok := n.Node.(fe.Working); ok {
+			cp := w
+			return &cp
 		}
 	}
-	return false
+	return nil
+}
+
+func (s *dshSession) hasWorkingLocked() bool {
+	return s.activeWorkingLocked() != nil
 }
 
 func (s *dshSession) syncSpinnerLocked() {
 	working := s.hasWorkingLocked()
+	if working {
+		if s.workingSince.IsZero() {
+			s.workingSince = time.Now()
+		}
+	} else {
+		s.workingSince = time.Time{}
+	}
+
 	if working && !s.spinRunning && !s.closed && !s.suspended {
 		stop := make(chan struct{})
 		s.spinStopCh = stop
@@ -498,6 +531,57 @@ func (s *dshSession) HandleInput(data string) bool {
 			return false
 		}
 
+		// Handle Ctrl+X chord prefix (Ctrl+x a = left rail, Ctrl+x d = right DockKit rail).
+		if s.ctrlXPrefix {
+			s.ctrlXPrefix = false
+			if isRuneKey(data, "a") {
+				s.toggleLeftRailLocked()
+				s.paintLocked()
+				return true
+			}
+			if isRuneKey(data, "d") {
+				s.toggleRightRailLocked()
+				s.paintLocked()
+				return true
+			}
+		}
+		if tui.MatchesKey(data, tui.Key.Ctrl("x")) {
+			s.ctrlXPrefix = true
+			return true
+		}
+
+		// Shortcuts drawer focus when open.
+		if s.shortcutsOpen {
+			if isEscapeKey(data) || isRuneKey(data, "?") {
+				s.shortcutsOpen = false
+				s.paintLocked()
+				return true
+			}
+		}
+
+		// Ctrl+T / Ctrl+O toggle tool card expansion.
+		if tui.MatchesKey(data, tui.Key.Ctrl("t")) || tui.MatchesKey(data, tui.Key.Ctrl("o")) {
+			s.expandTools = !s.expandTools
+			s.paintLocked()
+			return true
+		}
+
+		// Left Sessions & Plugins rail focus when open (takes priority if open and focused).
+		if s.railOpen && (!s.dockOpen || s.lastRailOpened == "left") {
+			if h, cmd, fn := s.handleLeftRailInputLocked(data); h {
+				sendCmd = cmd
+				sendFn = fn
+				return true
+			}
+		}
+
+		// Right DockKit rail focus when open.
+		if s.dockOpen && (!s.railOpen || s.lastRailOpened == "right") {
+			if s.handleRightRailInputLocked(data) {
+				return true
+			}
+		}
+
 		// Shift+Tab cycles the DSH permission preset via /permission cycle.
 		if isShiftTabKey(data) {
 			if s.env.Send != nil {
@@ -507,12 +591,24 @@ func (s *dshSession) HandleInput(data string) bool {
 			return true
 		}
 
-		// Left arrow toggles the Sessions/Plugins rail when composer is empty.
+		// Empty composer shortcuts: ? (shortcuts drawer), ← (left rail), → (right DockKit rail).
 		editorEmpty := s.lastEditor == nil || strings.TrimSpace(s.lastEditor.Text) == ""
-		if editorEmpty && tui.MatchesKey(data, tui.Key.Left) {
-			s.railOpen = !s.railOpen
-			s.paintLocked()
-			return true
+		if editorEmpty {
+			if isRuneKey(data, "?") {
+				s.shortcutsOpen = !s.shortcutsOpen
+				s.paintLocked()
+				return true
+			}
+			if isLeftKey(data) {
+				s.toggleLeftRailLocked()
+				s.paintLocked()
+				return true
+			}
+			if isRightKey(data) {
+				s.toggleRightRailLocked()
+				s.paintLocked()
+				return true
+			}
 		}
 
 		// PageUp / PageDown scroll the conversation viewport.
@@ -538,8 +634,67 @@ func (s *dshSession) HandleInput(data string) bool {
 	return handled
 }
 
+func (s *dshSession) toggleLeftRailLocked() {
+	s.railOpen = !s.railOpen
+	if s.railOpen {
+		s.shortcutsOpen = false
+		s.lastRailOpened = "left"
+		s.leftRailSelected = 0
+		for i, sess := range s.state.Sessions {
+			if sess.Active {
+				s.leftRailSelected = i
+				break
+			}
+		}
+	} else if s.dockOpen {
+		s.lastRailOpened = "right"
+	}
+}
+
+func (s *dshSession) toggleRightRailLocked() {
+	s.dockOpen = !s.dockOpen
+	if s.dockOpen {
+		s.shortcutsOpen = false
+		s.lastRailOpened = "right"
+	} else if s.railOpen {
+		s.lastRailOpened = "left"
+	}
+}
+
 func isShiftTabKey(data string) bool {
 	return tui.MatchesKey(data, tui.Key.Shift("tab")) || data == "\x1b[Z"
+}
+
+func isTabKey(data string) bool {
+	return tui.MatchesKey(data, tui.Key.Tab) || data == "\t"
+}
+
+func isEscapeKey(data string) bool {
+	return tui.MatchesKey(data, tui.Key.Escape) || data == "\x1b"
+}
+
+func isEnterKey(data string) bool {
+	return tui.MatchesKey(data, tui.Key.Enter) || data == "\r" || data == "\n"
+}
+
+func isLeftKey(data string) bool {
+	return tui.MatchesKey(data, tui.Key.Left) || data == "\x1b[D"
+}
+
+func isRightKey(data string) bool {
+	return tui.MatchesKey(data, tui.Key.Right) || data == "\x1b[C"
+}
+
+func isUpKey(data string) bool {
+	return tui.MatchesKey(data, tui.Key.Up) || data == "\x1b[A"
+}
+
+func isDownKey(data string) bool {
+	return tui.MatchesKey(data, tui.Key.Down) || data == "\x1b[B"
+}
+
+func isRuneKey(data, r string) bool {
+	return data == r || tui.MatchesKey(data, r)
 }
 
 func (s *dshSession) hasCapturingOverlayLocked() bool {
