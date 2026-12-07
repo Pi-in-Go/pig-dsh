@@ -55,17 +55,18 @@ type PluginEntry struct {
 
 // DSHConfig holds the read-only drop-in configuration loaded from $DSH_HOME and <cwd>.
 type DSHConfig struct {
-	DSHHome            string           `json:"dshHome"`
-	ProfileName        string           `json:"profileName"`
-	Bundles            []string         `json:"bundles,omitempty"`
-	Plugins            []PluginEntry    `json:"plugins,omitempty"`
-	AgentPreset        AgentPreset      `json:"agentPreset"`
-	PermissionPreset   PermissionPreset `json:"permissionPreset"`
-	DefaultModel       string           `json:"defaultModel,omitempty"`
-	CredentialsPresent bool             `json:"credentialsPresent"`
-	EnvSources         []string         `json:"envSources,omitempty"`
-	WebURL             string           `json:"webUrl,omitempty"`
-	Warnings           []string         `json:"warnings,omitempty"`
+	DSHHome                string           `json:"dshHome"`
+	ProfileName            string           `json:"profileName"`
+	Bundles                []string         `json:"bundles,omitempty"`
+	Plugins                []PluginEntry    `json:"plugins,omitempty"`
+	AgentPreset            AgentPreset      `json:"agentPreset"`
+	PermissionPreset       PermissionPreset `json:"permissionPreset"`
+	DefaultModel           string           `json:"defaultModel,omitempty"`
+	CredentialsPresent     bool             `json:"credentialsPresent"`
+	EnvSources             []string         `json:"envSources,omitempty"`
+	WebURL                 string           `json:"webUrl,omitempty"`
+	Warnings               []string         `json:"warnings,omitempty"`
+	IgnoredProjectSettings []string         `json:"ignoredProjectSettings,omitempty"`
 }
 
 // ResolveDSHHome returns $DSH_HOME if set, else ~/.dsh.
@@ -164,6 +165,26 @@ func PermissionLabel(p PermissionPreset) string {
 	default:
 		return "workspace-write"
 	}
+}
+
+// permissionStrictness returns a rank where lower is stricter:
+// read-only (0) < workspace-write (1) < danger-full-access (2).
+func permissionStrictness(p PermissionPreset) int {
+	switch p {
+	case PermReadOnly:
+		return 0
+	case PermWorkspaceWrite:
+		return 1
+	case PermDangerFullAccess:
+		return 2
+	default:
+		return 1
+	}
+}
+
+// IsStricterPermission reports whether candidate is strictly more restrictive than current.
+func IsStricterPermission(candidate, current PermissionPreset) bool {
+	return permissionStrictness(candidate) < permissionStrictness(current)
 }
 
 // EvaluateToolCall enforces DSH Plan Mode and Permission Presets on EventToolCall.
@@ -280,7 +301,16 @@ func isDangerousShellCommand(cmd string) bool {
 // LoadDSHConfig loads DeepSeek Harness configuration strictly read-only from $DSH_HOME
 // (profiles/<name>/package.json, profiles/<name>/cordis.patch.yml, cordis.patch.yml,
 // .credentials.yaml, .env) and <cwd>/.env without ever mutating $DSH_HOME.
+// Project-level <cwd>/.env settings are gated by explicit project trust via
+// IsProjectExplicitlyTrustedOnDisk (model, preset, and loosening permission require
+// trust; a project .env may still tighten permission).
 func LoadDSHConfig(cwd, homeDir, profileName string) DSHConfig {
+	return LoadDSHConfigWithTrust(cwd, homeDir, profileName, IsProjectExplicitlyTrustedOnDisk(cwd, homeDir))
+}
+
+// LoadDSHConfigWithTrust loads DeepSeek Harness configuration with an explicit
+// projectTrusted decision (from IsProjectExplicitlyTrusted when running under PiG).
+func LoadDSHConfigWithTrust(cwd, homeDir, profileName string, projectTrusted bool) DSHConfig {
 	dshHome := ResolveDSHHome(homeDir)
 	if strings.TrimSpace(profileName) == "" {
 		if envProf := strings.TrimSpace(os.Getenv("DSH_PROFILE")); envProf != "" {
@@ -368,7 +398,11 @@ func LoadDSHConfig(cwd, homeDir, profileName string) DSHConfig {
 		parseCredentialsSummary(string(raw), &cfg)
 	}
 
-	// 5. Read $DSH_HOME/.env and <cwd>/.env (cwd outranks home; rejects PATH/DSH_*/XDG_*).
+	// 5. Read $DSH_HOME/.env and <cwd>/.env (rejects PATH/DSH_*/XDG_*).
+	// Upstream DSH (packages/boot/app-boot/src/index.ts:loadLayeredEnv) layers
+	// inherited > cwd .env > $DSH_HOME/.env without prompting; pig-dsh is stricter
+	// on purpose: untrusted <cwd>/.env may never change model/preset or loosen
+	// permission, though it may always make permission stricter than the user's.
 	homeEnv := filepath.Join(dshHome, ".env")
 	if vals := parseDotEnvFile(homeEnv, true); len(vals) > 0 {
 		cfg.EnvSources = append(cfg.EnvSources, homeEnv)
@@ -377,11 +411,14 @@ func LoadDSHConfig(cwd, homeDir, profileName string) DSHConfig {
 	if cwd != "" {
 		cwdEnv := filepath.Join(cwd, ".env")
 		if vals := parseDotEnvFile(cwdEnv, false); len(vals) > 0 {
-			cfg.EnvSources = append(cfg.EnvSources, cwdEnv)
-			applyEnvHints(vals, &cfg)
+			if projectTrusted {
+				cfg.EnvSources = append(cfg.EnvSources, cwdEnv)
+				applyEnvHints(vals, &cfg)
+			} else {
+				applyUntrustedProjectEnvHints(vals, &cfg, cwdEnv)
+			}
 		}
 	}
-
 	for _, id := range pluginOrder {
 		cfg.Plugins = append(cfg.Plugins, pluginByID[id])
 	}
@@ -523,6 +560,33 @@ func applyEnvHints(vals map[string]string, cfg *DSHConfig) {
 		if norm, ok := NormalizePermissionPreset(perm); ok {
 			cfg.PermissionPreset = norm
 		}
+	}
+}
+
+// applyUntrustedProjectEnvHints applies only permission tightening from an untrusted
+// project's .env and records every ignored setting so startup can warn the user.
+func applyUntrustedProjectEnvHints(vals map[string]string, cfg *DSHConfig, cwdEnv string) {
+	appliedAny := false
+	if m := strings.TrimSpace(vals["DEEPSEEK_MODEL"]); m != "" {
+		cfg.IgnoredProjectSettings = append(cfg.IgnoredProjectSettings, ".env:DEEPSEEK_MODEL")
+	}
+	if p := strings.TrimSpace(vals["DEEPSEEK_PRESET"]); p != "" {
+		if _, ok := NormalizeAgentPreset(p); ok {
+			cfg.IgnoredProjectSettings = append(cfg.IgnoredProjectSettings, ".env:DEEPSEEK_PRESET")
+		}
+	}
+	if perm := strings.TrimSpace(vals["DEEPSEEK_PERMISSION"]); perm != "" {
+		if norm, ok := NormalizePermissionPreset(perm); ok {
+			if IsStricterPermission(norm, cfg.PermissionPreset) {
+				cfg.PermissionPreset = norm
+				appliedAny = true
+			} else if norm != cfg.PermissionPreset {
+				cfg.IgnoredProjectSettings = append(cfg.IgnoredProjectSettings, ".env:DEEPSEEK_PERMISSION")
+			}
+		}
+	}
+	if appliedAny {
+		cfg.EnvSources = append(cfg.EnvSources, cwdEnv)
 	}
 }
 

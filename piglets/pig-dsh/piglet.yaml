@@ -23,6 +23,8 @@ slots:
 settings:
   quietStartup: true
 
+contextFiles: trusted-only
+
 strip:
   commands:
     - /bug
@@ -37,4 +39,3 @@ strip:
     - /share
     - /thinking
     - /tree
-    - /trust

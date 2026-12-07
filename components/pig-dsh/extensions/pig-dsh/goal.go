@@ -41,8 +41,14 @@ type FeedbackEntry struct {
 }
 
 // LoadGoal loads the persisted GoalBar state from <cwd>/.dsh-pig/goal.json.
+// Callers must gate project goal loading on explicit project trust (see LoadGoalWithTrust).
 func LoadGoal(cwd string) GoalState {
-	if strings.TrimSpace(cwd) == "" {
+	return LoadGoalWithTrust(cwd, true)
+}
+
+// LoadGoalWithTrust loads <cwd>/.dsh-pig/goal.json only when projectTrusted is true.
+func LoadGoalWithTrust(cwd string, projectTrusted bool) GoalState {
+	if !projectTrusted || strings.TrimSpace(cwd) == "" {
 		return GoalState{}
 	}
 	raw, err := os.ReadFile(filepath.Join(cwd, pigDSHStateDirName, goalFileName))
@@ -60,6 +66,11 @@ func LoadGoal(cwd string) GoalState {
 		g.Status = GoalStatusActive
 	}
 	return g
+}
+
+// HasProjectGoal reports whether <cwd>/.dsh-pig/goal.json contains a non-empty goal.
+func HasProjectGoal(cwd string) bool {
+	return LoadGoalWithTrust(cwd, true).Objective != ""
 }
 
 // SaveGoal persists the GoalBar state to <cwd>/.dsh-pig/goal.json (or removes it when cleared).

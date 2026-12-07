@@ -36,8 +36,16 @@ func NewHandler(cwd, homeDir, profile string) http.Handler {
 		_, _ = io.WriteString(w, `{"ok":true,"service":"pig-dsh-web"}`+"\n")
 	})
 	mux.HandleFunc("/api/dsh/state", func(w http.ResponseWriter, _ *http.Request) {
-		cfg := pigdsh.LoadDSHConfig(cwd, homeDir, profile)
-		goal := pigdsh.LoadGoal(cwd)
+		projectTrusted := pigdsh.IsProjectExplicitlyTrustedOnDisk(cwd, homeDir)
+		cfg := pigdsh.LoadDSHConfigWithTrust(cwd, homeDir, profile, projectTrusted)
+		goal := pigdsh.LoadGoalWithTrust(cwd, projectTrusted)
+		ignored := append([]string(nil), cfg.IgnoredProjectSettings...)
+		if !projectTrusted && pigdsh.HasProjectGoal(cwd) {
+			ignored = append(ignored, ".dsh-pig/goal.json")
+		}
+		if len(ignored) > 0 {
+			cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("Ignored untrusted project settings (%s); run /trust and restart to allow them.", strings.Join(ignored, ", ")))
+		}
 		sessions := pigdsh.DiscoverSessions(cfg.DSHHome, pigdsh.ResolvePigAgentDir(homeDir), "", nil)
 		snap := BridgeSnapshot{
 			Service:    "pig-dsh-web",

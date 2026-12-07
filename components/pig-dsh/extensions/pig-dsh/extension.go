@@ -106,8 +106,19 @@ func (s *dshRuntime) registerLifecycle(ext *sdk.Extension) {
 			cwd, _ = os.Getwd()
 		}
 		home, _ := os.UserHomeDir()
-		cfg := LoadDSHConfig(cwd, home, "")
-		goal := LoadGoal(cwd)
+		projectTrusted := IsProjectExplicitlyTrusted(ctx, cwd, home)
+		cfg := LoadDSHConfigWithTrust(cwd, home, "", projectTrusted)
+		goal := LoadGoalWithTrust(cwd, projectTrusted)
+
+		ignored := slices.Clone(cfg.IgnoredProjectSettings)
+		if !projectTrusted && HasProjectGoal(cwd) {
+			ignored = append(ignored, ".dsh-pig/goal.json")
+		}
+		var trustWarn string
+		if len(ignored) > 0 {
+			trustWarn = fmt.Sprintf("Ignored untrusted project settings (%s); run /trust and restart to allow them.", strings.Join(ignored, ", "))
+			cfg.Warnings = append(cfg.Warnings, trustWarn)
+		}
 
 		model := strings.TrimSpace(ctx.Model())
 		if model == "" && cfg.DefaultModel != "" {
@@ -129,6 +140,10 @@ func (s *dshRuntime) registerLifecycle(ext *sdk.Extension) {
 		s.model = model
 		s.shutdown = false
 		s.mu.Unlock()
+
+		if trustWarn != "" && ctx.HasUI() {
+			ctx.Notify(trustWarn, "warning")
+		}
 
 		s.refreshSessions(ctx)
 		s.publishState(ctx)
@@ -930,22 +945,46 @@ func probeGitStatus(parent context.Context, cwd string) (branch string, dirty bo
 	ctx, cancel := context.WithTimeout(parent, gitProbeTimeout)
 	defer cancel()
 
-	brCmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "rev-parse", "--abbrev-ref", "HEAD")
-	brCmd.Dir = cwd
+	brCmd := hardenedGitCommand(ctx, cwd, "rev-parse", "--abbrev-ref", "HEAD")
 	brOut, err := brCmd.Output()
 	if err != nil {
 		return "", false
 	}
 	branch = strings.TrimSpace(string(brOut))
 
-	stCmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "status", "--porcelain")
-	stCmd.Dir = cwd
+	stCmd := hardenedGitCommand(ctx, cwd, "status", "--porcelain")
 	stOut, err := stCmd.Output()
 	if err != nil {
 		return branch, false
 	}
 	dirty = len(bytes.TrimSpace(stOut)) > 0
 	return branch, dirty
+}
+
+// hardenedGitCommand constructs a read-only git command safe to run in an untrusted
+// repository: disables fsmonitor, bare-repo auto-discovery, pagers, external diff/textconv,
+// optional locks, and interactive prompts.
+func hardenedGitCommand(ctx context.Context, cwd string, subArgs ...string) *exec.Cmd {
+	args := make([]string, 0, len(subArgs)+10)
+	args = append(args,
+		"--no-pager",
+		"--no-optional-locks",
+		"-c", "core.fsmonitor=false",
+		"-c", "safe.bareRepository=explicit",
+		"-c", "diff.external=",
+		"-c", "diff.textconv=",
+		"-c", "core.pager=cat",
+	)
+	args = append(args, subArgs...)
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = cwd
+	cmd.Env = append(os.Environ(),
+		"GIT_OPTIONAL_LOCKS=0",
+		"GIT_PAGER=cat",
+		"GIT_EXTERNAL_DIFF=",
+		"GIT_TERMINAL_PROMPT=0",
+	)
+	return cmd
 }
 
 func sendCommandOutput(ctx sdk.Context, text string) error {
