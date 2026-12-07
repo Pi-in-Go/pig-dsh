@@ -73,25 +73,10 @@ permissionPreset: workspace-write
 	if err := os.WriteFile(filepath.Join(cwd, ".env"), []byte("PATH=/evil\nDSH_HOME=/evil\nDEEPSEEK_MODEL=deepseek-reasoner\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Explicitly trust cwd in the isolated PiG agent dir so cwd .env overlay applies.
-	agentDir := filepath.Join(home, ".pig", "agent")
-	t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
-	if err := os.MkdirAll(agentDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	canonCwd, err := filepath.EvalSymlinks(cwd)
-	if err != nil {
-		canonCwd = cwd
-	}
-	trustJSON, _ := json.Marshal(map[string]bool{canonCwd: true})
-	if err := os.WriteFile(filepath.Join(agentDir, "trust.json"), trustJSON, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	beforePkg, _ := os.ReadFile(pkgPath)
 	beforeHomePatch, _ := os.ReadFile(homePatchPath)
 
-	cfg := LoadDSHConfig(cwd, home, "")
+	cfg := LoadDSHConfigWithTrust(cwd, home, "", true)
 	if cfg.ProfileName != "web" {
 		t.Fatalf("ProfileName = %q, want web", cfg.ProfileName)
 	}

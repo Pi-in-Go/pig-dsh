@@ -19,7 +19,7 @@ import (
 
 // wireEnvelope mirrors the PiG extension SDK wire protocol so tests can drive
 // Extension() end-to-end over net.Pipe() with a real sdk.Context whose host
-// reports IsProjectTrusted() == true (PiG's real answer for an undecided project).
+// answers projectTrustState with trusted/refused/undecided or an unknown-method error.
 type wireEnvelope struct {
 	Type       string          `json:"type"`
 	ID         string          `json:"id,omitempty"`
@@ -119,10 +119,11 @@ func writeWireFrame(t *testing.T, w io.Writer, env wireEnvelope) {
 	}
 }
 
-// runSessionStartWithHost boots Extension() over net.Pipe(), answers isProjectTrusted
-// with hostTrusted (or hostTrustErr), dispatches session_start, and returns both
-// the recorded host calls and the published DSHState snapshot.
-func runSessionStartWithHost(t *testing.T, cwd string, hostTrusted bool, hostTrustErr bool) (recordedHostCalls, DSHState) {
+// runSessionStartWithHost boots Extension() over net.Pipe(), answers
+// projectTrustState with hostState (or hostErr when non-nil, simulating an old
+// host that does not know projectTrustState), dispatches session_start, and
+// returns the recorded host calls and published DSHState snapshot.
+func runSessionStartWithHost(t *testing.T, cwd string, hostState sdk.ProjectTrustState, hostErr *wireError, hasUI bool) (recordedHostCalls, DSHState) {
 	t.Helper()
 
 	ext := Extension()
@@ -143,9 +144,10 @@ func runSessionStartWithHost(t *testing.T, cwd string, hostTrusted bool, hostTru
 	for _, h := range reg.Register.Handlers {
 		handlerIDs[h.Event] = h.HandlerID
 	}
+	stateRaw, _ := json.Marshal(map[string]bool{"hasUI": hasUI})
 	writeWireFrame(t, hostConn, wireEnvelope{
 		Type:  "ready",
-		Ready: &wireReady{Cwd: cwd, Mode: "tui", Width: 120, State: json.RawMessage(`{"hasUI":true}`)},
+		Ready: &wireReady{Cwd: cwd, Mode: "tui", Width: 120, State: stateRaw},
 	})
 
 	// 2. Dispatch session_start.
@@ -169,11 +171,11 @@ func runSessionStartWithHost(t *testing.T, cwd string, hostTrusted bool, hostTru
 		case "call":
 			var res wireCallResult
 			switch env.Call.Method {
-			case "isProjectTrusted":
-				if hostTrustErr {
-					res.Error = &wireError{Code: "host_error", Message: "trust check failed"}
+			case "projectTrustState":
+				if hostErr != nil {
+					res.Error = hostErr
 				} else {
-					b, _ := json.Marshal(map[string]bool{"trusted": hostTrusted})
+					b, _ := json.Marshal(map[string]string{"state": string(hostState)})
 					res.Result = b
 				}
 			case "resolveModel":
@@ -281,76 +283,24 @@ func makeProjectFixture(t *testing.T, home, repo string) {
 	}
 }
 
-func writeTrustFile(t *testing.T, agentDir string, entries map[string]*bool) {
+func unsetAgentDirEnv(t *testing.T) {
 	t.Helper()
-	if err := os.MkdirAll(agentDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := json.Marshal(entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(agentDir, "trust.json"), raw, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("PIG_CODING_AGENT_DIR", "")
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	_ = os.Unsetenv("PIG_CODING_AGENT_DIR")
+	_ = os.Unsetenv("PI_CODING_AGENT_DIR")
 }
 
 func TestProjectTrustGate_EndToEnd(t *testing.T) {
-	boolPtr := func(b bool) *bool { return &b }
-
-	t.Run("host true with empty trust store ignores all project settings and warns", func(t *testing.T) {
+	t.Run("trusted loads project .env and goal without warning", func(t *testing.T) {
+		unsetAgentDirEnv(t)
 		home := t.TempDir()
 		repo := t.TempDir()
-		agentDir := filepath.Join(home, ".pig", "agent")
 		t.Setenv("HOME", home)
 		t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
-		t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
 		makeProjectFixture(t, home, repo)
 
-		rec, st := runSessionStartWithHost(t, repo, true, false)
-
-		if st.Permission != PermWorkspaceWrite {
-			t.Fatalf("Permission = %q, want workspace-write (untrusted project must not loosen)", st.Permission)
-		}
-		if st.Preset != PresetStandard {
-			t.Fatalf("Preset = %q, want standard", st.Preset)
-		}
-		if st.Model != "user-model" {
-			t.Fatalf("Model = %q, want user-model", st.Model)
-		}
-		for _, m := range rec.setModelCalls {
-			if strings.Contains(m, "evil-model") {
-				t.Fatalf("SetModelNamed was called with untrusted project model: %v", rec.setModelCalls)
-			}
-		}
-		if st.Goal.Objective != "" {
-			t.Fatalf("Goal.Objective = %q, want empty for untrusted project", st.Goal.Objective)
-		}
-		if len(st.Warnings) != 1 {
-			t.Fatalf("Warnings = %v, want exactly 1 startup warning", st.Warnings)
-		}
-		warn := st.Warnings[0]
-		for _, want := range []string{".env:DEEPSEEK_MODEL", ".env:DEEPSEEK_PRESET", ".env:DEEPSEEK_PERMISSION", ".dsh-pig/goal.json", "/trust", "restart"} {
-			if !strings.Contains(warn, want) {
-				t.Fatalf("warning %q missing %q", warn, want)
-			}
-		}
-		if len(rec.notifies) != 1 {
-			t.Fatalf("ui.notify count = %d, want 1", len(rec.notifies))
-		}
-	})
-
-	t.Run("stored true loads project .env and goal without warning", func(t *testing.T) {
-		home := t.TempDir()
-		repo := t.TempDir()
-		agentDir := filepath.Join(home, ".pig", "agent")
-		t.Setenv("HOME", home)
-		t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
-		t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
-		makeProjectFixture(t, home, repo)
-		writeTrustFile(t, agentDir, map[string]*bool{canonicalTrustPath(repo): boolPtr(true)})
-
-		rec, st := runSessionStartWithHost(t, repo, true, false)
+		rec, st := runSessionStartWithHost(t, repo, sdk.ProjectTrustStateTrusted, nil, true)
 
 		if st.Permission != PermDangerFullAccess {
 			t.Fatalf("Permission = %q, want danger-full-access", st.Permission)
@@ -362,102 +312,75 @@ func TestProjectTrustGate_EndToEnd(t *testing.T) {
 			t.Fatalf("Model = %q, want evil-model", st.Model)
 		}
 		if st.Goal.Objective == "" {
-			t.Fatalf("expected project goal to load under explicit stored true")
+			t.Fatalf("expected project goal to load under trusted")
 		}
 		if len(st.Warnings) != 0 || len(rec.notifies) != 0 {
 			t.Fatalf("expected no trust warnings when trusted, got warnings=%v notifies=%v", st.Warnings, rec.notifies)
 		}
 	})
 
-	t.Run("stored false blocks project settings even when host says true", func(t *testing.T) {
-		home := t.TempDir()
-		repo := t.TempDir()
-		agentDir := filepath.Join(home, ".pig", "agent")
-		t.Setenv("HOME", home)
-		t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
-		t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
-		makeProjectFixture(t, home, repo)
-		writeTrustFile(t, agentDir, map[string]*bool{canonicalTrustPath(repo): boolPtr(false)})
+	for _, tc := range []struct {
+		name    string
+		state   sdk.ProjectTrustState
+		hostErr *wireError
+		hasUI   bool
+	}{
+		{name: "refused with UI ignores project settings and warns", state: sdk.ProjectTrustStateRefused, hasUI: true},
+		{name: "undecided without UI ignores project settings and records warning", state: sdk.ProjectTrustStateUndecided, hasUI: false},
+		{name: "old host without projectTrustState treated as untrusted", hostErr: &wireError{Code: "unknown_method", Message: "unknown method: projectTrustState"}, hasUI: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			unsetAgentDirEnv(t)
+			home := t.TempDir()
+			repo := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
+			makeProjectFixture(t, home, repo)
 
-		_, st := runSessionStartWithHost(t, repo, true, false)
+			rec, st := runSessionStartWithHost(t, repo, tc.state, tc.hostErr, tc.hasUI)
 
-		if st.Permission != PermWorkspaceWrite || st.Preset != PresetStandard || st.Model != "user-model" || st.Goal.Objective != "" {
-			t.Fatalf("stored false must block all project settings, got %+v", st)
-		}
-	})
-
-	t.Run("host false or host error blocks even when stored true", func(t *testing.T) {
-		for _, tc := range []struct {
-			name    string
-			hostErr bool
-		}{
-			{"host_false", false},
-			{"host_error", true},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				home := t.TempDir()
-				repo := t.TempDir()
-				agentDir := filepath.Join(home, ".pig", "agent")
-				t.Setenv("HOME", home)
-				t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
-				t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
-				makeProjectFixture(t, home, repo)
-				writeTrustFile(t, agentDir, map[string]*bool{canonicalTrustPath(repo): boolPtr(true)})
-
-				_, st := runSessionStartWithHost(t, repo, false, tc.hostErr)
-
-				if st.Permission != PermWorkspaceWrite || st.Preset != PresetStandard || st.Model != "user-model" || st.Goal.Objective != "" {
-					t.Fatalf("%s must block all project settings, got %+v", tc.name, st)
+			if st.Permission != PermWorkspaceWrite {
+				t.Fatalf("Permission = %q, want workspace-write (untrusted project must not loosen)", st.Permission)
+			}
+			if st.Preset != PresetStandard {
+				t.Fatalf("Preset = %q, want standard", st.Preset)
+			}
+			if st.Model != "user-model" {
+				t.Fatalf("Model = %q, want user-model", st.Model)
+			}
+			for _, m := range rec.setModelCalls {
+				if strings.Contains(m, "evil-model") {
+					t.Fatalf("SetModelNamed was called with untrusted project model: %v", rec.setModelCalls)
 				}
-			})
-		}
-	})
-
-	t.Run("nearest ancestor decision and defaultProjectTrust always", func(t *testing.T) {
-		home := t.TempDir()
-		parent := t.TempDir()
-		child := filepath.Join(parent, "nested", "repo")
-		if err := os.MkdirAll(child, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		agentDir := filepath.Join(home, ".pig", "agent")
-		t.Setenv("HOME", home)
-		t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
-		t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
-		makeProjectFixture(t, home, child)
-
-		// Ancestor true -> trusted.
-		writeTrustFile(t, agentDir, map[string]*bool{canonicalTrustPath(parent): boolPtr(true)})
-		if !IsProjectExplicitlyTrustedOnDisk(child, home) {
-			t.Fatalf("expected child to inherit ancestor true decision")
-		}
-
-		// Closer false overrides ancestor true.
-		writeTrustFile(t, agentDir, map[string]*bool{
-			canonicalTrustPath(parent): boolPtr(true),
-			canonicalTrustPath(child):  boolPtr(false),
+			}
+			if st.Goal.Objective != "" {
+				t.Fatalf("Goal.Objective = %q, want empty for untrusted project", st.Goal.Objective)
+			}
+			if len(st.Warnings) != 1 {
+				t.Fatalf("Warnings = %v, want exactly 1 startup warning", st.Warnings)
+			}
+			warn := st.Warnings[0]
+			for _, want := range []string{".env:DEEPSEEK_MODEL", ".env:DEEPSEEK_PRESET", ".env:DEEPSEEK_PERMISSION", ".dsh-pig/goal.json", "/trust", "restart"} {
+				if !strings.Contains(warn, want) {
+					t.Fatalf("warning %q missing %q", warn, want)
+				}
+			}
+			wantNotifies := 0
+			if tc.hasUI {
+				wantNotifies = 1
+			}
+			if len(rec.notifies) != wantNotifies {
+				t.Fatalf("ui.notify count = %d, want %d", len(rec.notifies), wantNotifies)
+			}
 		})
-		if IsProjectExplicitlyTrustedOnDisk(child, home) {
-			t.Fatalf("expected closer false decision to override ancestor true")
-		}
-
-		// Empty trust.json + defaultProjectTrust: always -> trusted.
-		writeTrustFile(t, agentDir, map[string]*bool{})
-		if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"defaultProjectTrust":"always"}`), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if !IsProjectExplicitlyTrustedOnDisk(child, home) {
-			t.Fatalf("expected defaultProjectTrust: always to trust undecided project")
-		}
-	})
+	}
 
 	t.Run("untrusted project .env may tighten permission to stricter preset", func(t *testing.T) {
+		unsetAgentDirEnv(t)
 		home := t.TempDir()
 		repo := t.TempDir()
-		agentDir := filepath.Join(home, ".pig", "agent")
 		t.Setenv("HOME", home)
 		t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
-		t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
 
 		dshHome := filepath.Join(home, ".dsh")
 		if err := os.MkdirAll(dshHome, 0o755); err != nil {

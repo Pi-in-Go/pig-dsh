@@ -55,13 +55,16 @@ func TestBridgeHTTPHandlerHealthAndState(t *testing.T) {
 	}
 }
 
-func TestBridgeHTTPHandlerTrustGatesProjectFiles(t *testing.T) {
+func TestBridgeHTTPHandlerDoesNotTrustProjectFiles(t *testing.T) {
+	t.Setenv("PIG_CODING_AGENT_DIR", "")
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	_ = os.Unsetenv("PIG_CODING_AGENT_DIR")
+	_ = os.Unsetenv("PI_CODING_AGENT_DIR")
+
 	home := t.TempDir()
 	cwd := t.TempDir()
 	dshHome := filepath.Join(home, ".dsh")
-	agentDir := filepath.Join(home, ".pig", "agent")
 	t.Setenv("DSH_HOME", dshHome)
-	t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
 
 	if err := os.MkdirAll(dshHome, 0o755); err != nil {
 		t.Fatal(err)
@@ -80,52 +83,20 @@ func TestBridgeHTTPHandlerTrustGatesProjectFiles(t *testing.T) {
 	}
 
 	h := NewHandler(cwd, home, "web")
-	fetch := func() BridgeSnapshot {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/dsh/state", nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("/api/dsh/state status = %d, want 200", rec.Code)
-		}
-		var snap BridgeSnapshot
-		if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
-			t.Fatalf("unmarshal: %v", err)
-		}
-		return snap
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/dsh/state", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/api/dsh/state status = %d, want 200", rec.Code)
+	}
+	var snap BridgeSnapshot
+	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
+		t.Fatalf("unmarshal: %v", err)
 	}
 
-	// Empty trust store: ignore project .env and goal.json, warn once.
-	snap := fetch()
 	if snap.Config.DefaultModel != "user-model" || snap.Config.PermissionPreset != "workspace-write" || snap.Config.AgentPreset != "standard" || snap.Goal.Objective != "" {
 		t.Fatalf("untrusted bridge loaded project state: cfg=%+v goal=%+v", snap.Config, snap.Goal)
 	}
 	if len(snap.Config.Warnings) != 1 || !strings.Contains(snap.Config.Warnings[0], "/trust") {
 		t.Fatalf("expected 1 warning mentioning /trust, got %v", snap.Config.Warnings)
-	}
-
-	// Stored true: loads project .env and goal.json.
-	if err := os.MkdirAll(agentDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	canonCwd, err := filepath.EvalSymlinks(cwd)
-	if err != nil {
-		canonCwd = cwd
-	}
-	rawTrue, _ := json.Marshal(map[string]bool{canonCwd: true})
-	if err := os.WriteFile(filepath.Join(agentDir, "trust.json"), rawTrue, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	snap = fetch()
-	if snap.Config.DefaultModel != "evil-model" || snap.Config.PermissionPreset != "danger-full-access" || snap.Config.AgentPreset != "cordis" || snap.Goal.Objective != "evil goal" {
-		t.Fatalf("trusted bridge did not load project state: cfg=%+v goal=%+v", snap.Config, snap.Goal)
-	}
-
-	// Stored false: blocks project .env and goal.json.
-	rawFalse, _ := json.Marshal(map[string]bool{canonCwd: false})
-	if err := os.WriteFile(filepath.Join(agentDir, "trust.json"), rawFalse, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	snap = fetch()
-	if snap.Config.DefaultModel != "user-model" || snap.Config.PermissionPreset != "workspace-write" || snap.Goal.Objective != "" {
-		t.Fatalf("stored-false bridge loaded project state: cfg=%+v goal=%+v", snap.Config, snap.Goal)
 	}
 }

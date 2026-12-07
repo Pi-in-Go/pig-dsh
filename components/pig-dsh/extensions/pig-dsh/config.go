@@ -301,11 +301,12 @@ func isDangerousShellCommand(cmd string) bool {
 // LoadDSHConfig loads DeepSeek Harness configuration strictly read-only from $DSH_HOME
 // (profiles/<name>/package.json, profiles/<name>/cordis.patch.yml, cordis.patch.yml,
 // .credentials.yaml, .env) and <cwd>/.env without ever mutating $DSH_HOME.
-// Project-level <cwd>/.env settings are gated by explicit project trust via
-// IsProjectExplicitlyTrustedOnDisk (model, preset, and loosening permission require
-// trust; a project .env may still tighten permission).
+// Without a PiG host trust decision, the project is treated as untrusted (model,
+// preset, and loosening permission are ignored; a project .env may still tighten
+// permission). Call LoadDSHConfigWithTrust with IsProjectExplicitlyTrusted(ctx)
+// when running under PiG.
 func LoadDSHConfig(cwd, homeDir, profileName string) DSHConfig {
-	return LoadDSHConfigWithTrust(cwd, homeDir, profileName, IsProjectExplicitlyTrustedOnDisk(cwd, homeDir))
+	return LoadDSHConfigWithTrust(cwd, homeDir, profileName, false)
 }
 
 // LoadDSHConfigWithTrust loads DeepSeek Harness configuration with an explicit

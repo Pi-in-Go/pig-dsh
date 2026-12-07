@@ -25,6 +25,11 @@ settings:
 
 contextFiles: trusted-only
 
+projectTrust:
+  paths:
+    - .env
+    - .dsh-pig
+
 strip:
   commands:
     - /bug

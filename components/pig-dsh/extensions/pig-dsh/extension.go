@@ -106,7 +106,7 @@ func (s *dshRuntime) registerLifecycle(ext *sdk.Extension) {
 			cwd, _ = os.Getwd()
 		}
 		home, _ := os.UserHomeDir()
-		projectTrusted := IsProjectExplicitlyTrusted(ctx, cwd, home)
+		projectTrusted := IsProjectExplicitlyTrusted(ctx)
 		cfg := LoadDSHConfigWithTrust(cwd, home, "", projectTrusted)
 		goal := LoadGoalWithTrust(cwd, projectTrusted)
 
@@ -116,10 +116,9 @@ func (s *dshRuntime) registerLifecycle(ext *sdk.Extension) {
 		}
 		var trustWarn string
 		if len(ignored) > 0 {
-			trustWarn = fmt.Sprintf("Ignored untrusted project settings (%s); run /trust and restart to allow them.", strings.Join(ignored, ", "))
+			trustWarn = fmt.Sprintf("Project is not trusted; ignored project settings (%s). Run /trust and restart to allow them.", strings.Join(ignored, ", "))
 			cfg.Warnings = append(cfg.Warnings, trustWarn)
 		}
-
 		model := strings.TrimSpace(ctx.Model())
 		if model == "" && cfg.DefaultModel != "" {
 			model = cfg.DefaultModel
