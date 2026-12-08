@@ -473,6 +473,161 @@ func TestTernNativeOptOutsNonTernAndMidRunFallback(t *testing.T) {
 		t.Fatalf("Or() should absorb mid-run fallback into ANSI rather than calling host Env.Fallback: %+v", host.Fallbacks())
 	}
 }
+
+func TestTernNativeOverlayMapperSelectorSettingsAndQueuedMessages(t *testing.T) {
+	host := terntest.NewHost(t)
+	sess := host.OpenReady(Frontend(), nil)
+
+	// Mount editor so we can verify focus release/restore around capturing overlays.
+	_ = host.ApplyOps(
+		fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "editor", Index: 0, Node: fe.Editor{Sendable: true}},
+		fe.Op{Kind: fe.Insert, Region: fe.RegionDock, ID: "footer", Index: 1, Node: fe.Footer{Model: "deepseek-chat"}},
+	)
+
+	// 1. Capturing non-View overlay (e.g. DSH Permission confirm / extension overlay) maps to native ui.Overlay
+	// with real Confirm (Enter) and Close (Esc) buttons wired to Env.Act, and strips any dsh-state: marker.
+	ovOps := host.ApplyOps(fe.Op{
+		Kind:   fe.Insert,
+		Region: fe.RegionOverlay,
+		ID:     "overlay.1",
+		Index:  0,
+		Node: fe.Overlay{
+			Lines:  []string{"DSH Permission", "Allow bash command: git status?", "dsh-state:{\"preset\":\"ptc\"}"},
+			Width:  60,
+			Anchor: "center",
+		},
+	})
+	if strings.Contains(mustMarshalOps(t, ovOps), dshStatePrefix) {
+		t.Fatalf("dsh-state marker leaked into mapped overlay ops")
+	}
+	ovNode := terntest.NodeByID(ovOps, "layer.overlay.1")
+	if ovNode == nil || ovNode["k"] != tern.KindOverlay || terntest.StringProp(ovNode, "role") != "dsh.overlay" {
+		t.Fatalf("expected KindOverlay dsh.overlay at layer.overlay.1, got %#v", ovNode)
+	}
+	if head := terntest.StringProp(ovNode, "head"); head != "DSH Permission" {
+		t.Fatalf("overlay head = %q, want %q", head, "DSH Permission")
+	}
+	bodies := terntest.NodesByRole(ovOps, "dsh.overlay.body")
+	if len(bodies) != 1 || !strings.Contains(terntest.StringProp(bodies[0], "text"), "Allow bash command") {
+		t.Fatalf("overlay body = %#v, want body text", bodies)
+	}
+
+	// Keys (Esc, Enter, arrows) pass through HandleInput to PiG while a capturing overlay is open.
+	for _, seq := range []string{"\x1b", "\r", "\x1b[A", "\x1b[B"} {
+		if sess.HandleInput(seq) {
+			t.Fatalf("expected key %q to pass through to PiG while capturing overlay is open", seq)
+		}
+	}
+
+	// Clicking Confirm and Close reaches PiG via Env.Act (Choose("") and Dismiss) with zero IgnoredActions.
+	confirmBtns := terntest.NodesByRole(ovOps, "dsh.overlay.confirm")
+	closeBtns := terntest.NodesByRole(ovOps, "dsh.overlay.close")
+	if len(confirmBtns) != 1 || len(closeBtns) != 1 {
+		t.Fatalf("expected 1 confirm and 1 close button, got confirm=%d close=%d", len(confirmBtns), len(closeBtns))
+	}
+	confirmID, _ := confirmBtns[0]["id"].(string)
+	closeID, _ := closeBtns[0]["id"].(string)
+	host.Event(`{"ev":"action","sf":"pig","id":` + mustQuote(confirmID) + `,"act":"click"}`)
+	host.Event(`{"ev":"action","sf":"pig","id":` + mustQuote(closeID) + `,"act":"click"}`)
+	host.Sync()
+	acts := host.Actions()
+	if len(acts) != 2 ||
+		acts[0].Node != "overlay.1" || acts[0].Kind != fe.Choose || acts[0].Item != "" ||
+		acts[1].Node != "overlay.1" || acts[1].Kind != fe.Dismiss {
+		t.Fatalf("Actions = %+v, want overlay.1 Choose(\"\") + Dismiss", acts)
+	}
+	_ = host.ApplyOps(fe.Op{Kind: fe.Remove, Region: fe.RegionOverlay, ID: "overlay.1"})
+
+	// 2. NonCapturing overlay falls back to pig-tern's passive overlay card (no Confirm/Close buttons).
+	passiveOps := host.ApplyOps(fe.Op{
+		Kind:   fe.Insert,
+		Region: fe.RegionOverlay,
+		ID:     "overlay.2",
+		Index:  0,
+		Node:   fe.Overlay{Lines: []string{"passive notice"}, Width: 30, NonCapturing: true},
+	})
+	if len(terntest.NodesByRole(passiveOps, "dsh.overlay")) != 0 {
+		t.Fatalf("NonCapturing overlay should not be mapped to dsh.overlay")
+	}
+	_ = host.ApplyOps(fe.Op{Kind: fe.Remove, Region: fe.RegionOverlay, ID: "overlay.2"})
+
+	// 3. Native Selector (picker) in RegionDock renders KindPicker and item selection acts on PiG.
+	selOps := host.ApplyOps(fe.Op{
+		Kind:   fe.Insert,
+		Region: fe.RegionDock,
+		ID:     "selector.1",
+		Index:  0,
+		Node: fe.Selector{
+			Title:    "Select model",
+			Selected: "deepseek-chat",
+			Items: []fe.SelectorItem{
+				{ID: "deepseek-chat", Label: "deepseek-chat"},
+				{ID: "deepseek-reasoner", Label: "deepseek-reasoner"},
+			},
+		},
+	})
+	pickers := terntest.NodesByKind(selOps, tern.KindPicker)
+	if len(pickers) != 1 {
+		t.Fatalf("expected 1 KindPicker node, got %d", len(pickers))
+	}
+	pickerID, _ := pickers[0]["id"].(string)
+	host.Event(`{"ev":"activate","sf":"pig","id":` + mustQuote(pickerID) + `,"item":"deepseek-reasoner"}`)
+	host.Sync()
+	acts = host.Actions()
+	if len(acts) < 3 || acts[len(acts)-1].Node != "selector.1" || acts[len(acts)-1].Kind != fe.Choose || acts[len(acts)-1].Item != "deepseek-reasoner" {
+		t.Fatalf("expected selector Choose action, got %+v", acts)
+	}
+	_ = host.ApplyOps(fe.Op{Kind: fe.Remove, Region: fe.RegionDock, ID: "selector.1"})
+
+	// 4. Native Settings in RegionDock renders KindPrefs and toggle change acts on PiG.
+	setOps := host.ApplyOps(fe.Op{
+		Kind:   fe.Insert,
+		Region: fe.RegionDock,
+		ID:     "settings.1",
+		Index:  0,
+		Node: fe.Settings{
+			Items: []fe.Setting{
+				{ID: "quiet", Label: "Quiet startup", Value: "true", Values: []string{"true", "false"}},
+			},
+		},
+	})
+	prefs := terntest.NodesByKind(setOps, tern.KindPrefs)
+	if len(prefs) != 1 {
+		t.Fatalf("expected 1 KindPrefs node, got %d", len(prefs))
+	}
+	prefsID, _ := prefs[0]["id"].(string)
+	host.Event(`{"ev":"change","sf":"pig","id":` + mustQuote(prefsID) + `,"item":"quiet","value":false}`)
+	host.Sync()
+	acts = host.Actions()
+	if last := acts[len(acts)-1]; last.Node != "settings.1" || last.Kind != fe.SetValue || last.Item != "quiet" || last.Value != "false" {
+		t.Fatalf("expected settings SetValue action, got %+v", last)
+	}
+	_ = host.ApplyOps(fe.Op{Kind: fe.Remove, Region: fe.RegionDock, ID: "settings.1"})
+
+	// 5. Frame.QueuedMessages renders pig-tern's native queued messages strip in the dock.
+	if err := sess.Apply(fe.Frame{
+		QueuedMessages: &fe.QueuedMessages{
+			Steering:  []string{"focus on tests"},
+			FollowUps: []string{"then run vet"},
+		},
+	}); err != nil {
+		t.Fatalf("Apply QueuedMessages: %v", err)
+	}
+	host.Eventually("queued messages rendered in dock", func() bool {
+		for _, f := range host.Frames() {
+			if fops, ok := f.Body["ops"].([]any); ok {
+				if len(terntest.NodesByRole(fops, "pig.queued")) > 0 {
+					return true
+				}
+			}
+		}
+		return false
+	})
+
+	if ignored := host.IgnoredActions(); len(ignored) != 0 {
+		t.Fatalf("IgnoredActions = %+v, want empty", ignored)
+	}
+}
 func mustMarshalOps(t *testing.T, ops []any) string {
 	t.Helper()
 	b, err := json.Marshal(ops)

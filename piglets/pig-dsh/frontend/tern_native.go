@@ -105,6 +105,7 @@ func newDSHNativeFrontend() fe.Frontend {
 					return dshDockHeaderNodes(ctx, uiState)
 				},
 			},
+			OverlayMapper: dshOverlayMapper,
 			FormCardRenderer: &ternfe.FormCardRenderer{
 				Build:    dshFormCardBuild,
 				OnAction: dshFormCardAction,
@@ -1462,6 +1463,129 @@ func dshDockLinesMapper(ctx ternfe.DockLinesContext) ([]tern.Element, bool) {
 		}
 	}
 	return nil, false
+}
+
+// dshOverlayMapper maps non-View capturing overlays in RegionOverlay to a
+// native Tern modal overlay with Confirm (Enter) and Close (Esc) buttons wired
+// to OverlayContext.Confirm / OverlayContext.Dismiss (PiG >= 50547432fc).
+// NonCapturing overlays keep pig-tern's default passive overlay card so no
+// ignored actions are ever emitted.
+func dshOverlayMapper(ctx ternfe.OverlayContext) (tern.Element, bool) {
+	if ctx.Overlay.NonCapturing {
+		return nil, false
+	}
+
+	anchor := ui.AnchorCenter
+	switch {
+	case strings.HasPrefix(ctx.Overlay.Anchor, "top"):
+		anchor = ui.AnchorTop
+	case strings.HasPrefix(ctx.Overlay.Anchor, "bottom"):
+		anchor = ui.AnchorBottom
+	}
+
+	size := ui.SizeMD
+	if ctx.Overlay.Fullscreen {
+		size = ui.SizeFull
+	} else if ctx.Overlay.Width >= 72 {
+		size = ui.SizeLG
+	} else if ctx.Overlay.Width > 0 && ctx.Overlay.Width <= 40 {
+		size = ui.SizeSM
+	}
+
+	var lines []string
+	for _, raw := range ctx.Overlay.Lines {
+		plain := strings.TrimRight(tui.StripTerminalSequences(raw), " \t")
+		if strings.Contains(plain, dshStatePrefix) {
+			continue
+		}
+		lines = append(lines, plain)
+	}
+
+	head := "Dialog"
+	bodyStart := 0
+	for i, l := range lines {
+		trimmed := strings.TrimSpace(l)
+		if trimmed == "" {
+			continue
+		}
+		head = oneLineDSH(trimmed)
+		bodyStart = i + 1
+		break
+	}
+	bodyText := strings.TrimSpace(strings.Join(lines[bodyStart:], "\n"))
+
+	var children []tern.Element
+	if bodyText != "" {
+		children = append(children, ui.Scroll{
+			Common: ui.Common{Key: "scroll"},
+			Bar:    ui.BarAuto,
+			Children: []tern.Element{
+				ui.Code{
+					Common: ui.Common{Key: "body", Role: "dsh.overlay.body"},
+					Lang:   "text",
+					Text:   bodyText,
+					Wrap:   true,
+				},
+			},
+		})
+	}
+
+	var buttons []tern.Element
+	if ctx.Confirm != nil {
+		confirm := ctx.Confirm
+		buttons = append(buttons, ui.Button{
+			Common: ui.Common{
+				Key:     "confirm",
+				Role:    "dsh.overlay.confirm",
+				Tone:    ui.ToneAccent,
+				OnClick: func(*tern.Action) { confirm() },
+			},
+			Text: "Confirm",
+			Keys: []string{"enter"},
+			Size: ui.SizeSM,
+		})
+	}
+	if ctx.Dismiss != nil {
+		dismiss := ctx.Dismiss
+		buttons = append(buttons, ui.Button{
+			Common: ui.Common{
+				Key:     "close",
+				Role:    "dsh.overlay.close",
+				OnClick: func(*tern.Action) { dismiss() },
+			},
+			Text:    "Close",
+			Keys:    []string{"escape"},
+			Variant: ui.ButtonQuiet,
+			Size:    ui.SizeSM,
+		})
+	}
+	if len(buttons) > 0 {
+		children = append(children, ui.Row{
+			Common:  ui.Common{Key: "foot", Role: "dsh.overlay.actions"},
+			Align:   ui.AlignCenter,
+			Justify: ui.JustifyBetween,
+			Children: []tern.Element{
+				ui.Text{
+					Common: ui.Common{Key: "hint", Role: "dsh.overlay.hint"},
+					Spans:  []ui.Span{{T: "Enter confirm · Esc close", S: "dim"}},
+				},
+				ui.Row{
+					Common:   ui.Common{Key: "btns"},
+					Gap:      ui.GapSM,
+					Children: buttons,
+				},
+			},
+		})
+	}
+
+	return ui.Overlay{
+		Common:   ui.Common{Key: ctx.ID, Role: "dsh.overlay"},
+		Modal:    true,
+		Anchor:   anchor,
+		Size:     size,
+		Head:     ui.T(head),
+		Children: children,
+	}, true
 }
 
 func dshPermissionBadgeText(perm string, planMode bool) string {
