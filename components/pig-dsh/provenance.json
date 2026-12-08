@@ -1,0 +1,17 @@
+{
+  "origin": "port",
+  "authors": [
+    "Michael Kinsy"
+  ],
+  "license": "MIT",
+  "licenseFile": "../../LICENSE",
+  "upstreams": [
+    {
+      "name": "deepseek-ai/deepseek-harness",
+      "repo": "https://github.com/deepseek-ai/deepseek-harness",
+      "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
+      "license": "MIT",
+      "notes": "Go PiG port of DeepSeek Harness (dsh) profile/patch drop-in, presets, permissions, background jobs, GoalBar, and DSH v4 sessions."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{"id": "dsh:read-only-dsh-home-cordis-profile-patch-loader", "area": "capability", "title": "Read-only `$DSH_HOME` Cordis profile & patch loader", "upstream": "packages/boot/app-boot/src/profile.ts"}
+{"id": "dsh:3-permission-presets-read-only-workspace-write-d", "area": "capability", "title": "3 Permission Presets (`read-only`, `workspace-write`, `danger-full-access`)", "upstream": "packages/interaction/permission-presets/src/index.ts"}
+{"id": "dsh:plan-mode-plan-off", "area": "capability", "title": "Plan Mode (`/plan [off\\", "upstream": "<message>]`)"}
+{"id": "dsh:4-agent-presets-preset-standard", "area": "capability", "title": "4 Agent Presets (`/preset standard\\", "upstream": "ptc\\"}
+{"id": "dsh:persisted-goalbar-goal", "area": "capability", "title": "Persisted GoalBar (`/goal`)", "upstream": "packages/goal/command-goal/src/index.ts"}
+{"id": "dsh:session-feedback-feedback", "area": "capability", "title": "Session Feedback (`/feedback`)", "upstream": "packages/feedback/command-feedback/src/index.ts"}
+{"id": "dsh:compaction-guidance-compact", "area": "capability", "title": "Compaction Guidance (`/compact`)", "upstream": "packages/compaction/command-compact/src/index.ts"}
+{"id": "dsh:background-job-tools-job-list-job-output-job-kil", "area": "capability", "title": "Background Job Tools (`job_list`, `job_output`, `job_kill`)", "upstream": "packages/shell/tool-bash/src/index.ts"}
+{"id": "dsh:dsh-v4-session-discovery-takeover-append-only-wr", "area": "capability", "title": "DSH v4 Session Discovery, `/takeover` & Append-Only Write-Back", "upstream": "packages/session/session-persistence-jsonl/src/format.ts"}
+{"id": "dsh:cordis-plugin-roster-dsh-plugins", "area": "capability", "title": "Cordis Plugin Roster (`/dsh-plugins`)", "upstream": "packages/bundle/base/cordis.patch.yml"}
+{"id": "dsh:piggy-mygo-web-desktop-bridge-dsh-web-cmd-pig-ds", "area": "capability", "title": "Piggy / `mygo` Web & Desktop Bridge (`/dsh-web`, `cmd/pig-dsh-web`)", "upstream": "apps/cli/src/args.ts"}
+{"id": "dsh:native-d91-pig-dsh-tui-appframe-inspired", "area": "capability", "title": "Native D91 PiG-DSH TUI (`AppFrame`-inspired)", "upstream": "packages/client/ui-layout/src/client/AppFrame.tsx"}

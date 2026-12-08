@@ -1,0 +1,12 @@
+{"id": "dsh:read-only-dsh-home-cordis-profile-patch-loader", "status": "ported", "piglet": "components/pig-dsh/extensions/pig-dsh/config.go` (`LoadDSHConfig`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:3-permission-presets-read-only-workspace-write-d", "status": "ported", "piglet": "components/pig-dsh/extensions/pig-dsh/config.go` (`EvaluateToolCall`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:plan-mode-plan-off", "status": "packages/plan/plan-mode/src/index.ts", "piglet": "PORTED", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:4-agent-presets-preset-standard", "status": "minimal\\", "piglet": "cordis`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:persisted-goalbar-goal", "status": "ported", "piglet": "components/pig-dsh/extensions/pig-dsh/goal.go` (`SaveGoal`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:session-feedback-feedback", "status": "ported", "piglet": "components/pig-dsh/extensions/pig-dsh/goal.go` (`AppendFeedback`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:compaction-guidance-compact", "status": "ported", "piglet": "components/pig-dsh/extensions/pig-dsh/extension.go` (`cmdCompact`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:background-job-tools-job-list-job-output-job-kil", "status": "ported", "piglet": "components/pig-dsh/extensions/pig-dsh/jobs.go` (`NewJobManager`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:dsh-v4-session-discovery-takeover-append-only-wr", "status": "ported", "piglet": "components/pig-dsh/extensions/pig-dsh/sessions.go` (`AppendDSHTurn`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:cordis-plugin-roster-dsh-plugins", "status": "ported", "piglet": "components/pig-dsh/extensions/pig-dsh/extension.go` (`cmdPlugins`)", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:piggy-mygo-web-desktop-bridge-dsh-web-cmd-pig-ds", "status": "ported", "piglet": "cmd/pig-dsh-web/main.go`, `docs/PIGGY-MYGO-INTEGRATION.md", "evidence": "piglets/pig-dsh/PARITY.md"}
+{"id": "dsh:native-d91-pig-dsh-tui-appframe-inspired", "status": "ported", "piglet": "piglets/pig-dsh/frontend/frontend.go` (`Frontend`)", "evidence": "piglets/pig-dsh/PARITY.md"}
