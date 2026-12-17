@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -110,6 +111,9 @@ func run(args []string, out io.Writer) error {
 	port := fs.Int("port", 3080, "TCP port (0 for OS-assigned)")
 	profile := fs.String("profile", "", "DSH profile name (default $DSH_PROFILE or web)")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
 	if err := validateHost(*host); err != nil {
@@ -152,7 +156,8 @@ func run(args []string, out io.Writer) error {
 }
 
 func main() {
-	if err := run(os.Args[1:], io.Discard); err != nil {
-		panic(err)
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "pig-dsh-web: %v\n", err)
+		os.Exit(1)
 	}
 }

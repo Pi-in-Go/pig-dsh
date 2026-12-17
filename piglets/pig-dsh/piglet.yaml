@@ -6,8 +6,6 @@ build:
   extensionRealization: fused
   targets: [darwin/arm64, linux/amd64]
 
-tools: []
-
 packages:
   pig-dsh: local:../../components/pig-dsh
 
@@ -24,11 +22,6 @@ settings:
   quietStartup: true
 
 contextFiles: trusted-only
-
-projectTrust:
-  paths:
-    - .env
-    - .dsh-pig
 
 strip:
   commands:

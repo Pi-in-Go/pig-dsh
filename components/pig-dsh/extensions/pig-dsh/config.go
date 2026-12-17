@@ -10,11 +10,12 @@ import (
 	"strings"
 )
 
-// AgentPreset identifies one of DeepSeek Harness's 4 official agent presets.
+// AgentPreset identifies one of DeepSeek Harness's 5 official agent presets.
 type AgentPreset string
 
 const (
 	PresetStandard AgentPreset = "standard"
+	PresetChat     AgentPreset = "chat"
 	PresetPTC      AgentPreset = "ptc"
 	PresetMinimal  AgentPreset = "minimal"
 	PresetCordis   AgentPreset = "cordis"
@@ -83,9 +84,9 @@ func ResolveDSHHome(homeDir string) string {
 	return filepath.Join(homeDir, ".dsh")
 }
 
-// ValidAgentPresets returns the 4 official DSH agent presets.
+// ValidAgentPresets returns the 5 official DSH agent presets.
 func ValidAgentPresets() []AgentPreset {
-	return []AgentPreset{PresetStandard, PresetPTC, PresetMinimal, PresetCordis}
+	return []AgentPreset{PresetStandard, PresetChat, PresetPTC, PresetMinimal, PresetCordis}
 }
 
 // NormalizeAgentPreset parses a preset name, returning ok=false if unknown.
@@ -93,6 +94,8 @@ func NormalizeAgentPreset(raw string) (AgentPreset, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "standard", "default":
 		return PresetStandard, true
+	case "chat":
+		return PresetChat, true
 	case "ptc":
 		return PresetPTC, true
 	case "minimal":
@@ -109,6 +112,8 @@ func PresetDescription(p AgentPreset) string {
 	switch p {
 	case PresetStandard:
 		return "Full toolset (filesystem, search, shell, jobs, goals, planning)"
+	case PresetChat:
+		return "Conversational chat mode (web search & fetch, no workspace coding tools)"
 	case PresetPTC:
 		return "Programmatic Tool Calling workflow orchestration"
 	case PresetMinimal:
@@ -344,6 +349,7 @@ func LoadDSHConfigWithTrust(cwd, homeDir, profileName string, projectTrusted boo
 	// Default core Cordis services modeled after dsh-base.
 	for _, baseID := range []string{
 		"session-persistence-jsonl",
+		"working-directory-context",
 		"permission-presets",
 		"plan-mode",
 		"jobs-local",

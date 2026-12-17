@@ -56,6 +56,7 @@ type SessionSummary struct {
 	Source       string `json:"source"` // "dsh" | "pig" | "linked"
 	Title        string `json:"title"`
 	Cwd          string `json:"cwd,omitempty"`
+	Origin       string `json:"origin,omitempty"` // "" | "subagent" | "side" | "rewind"
 	AgentPreset  string `json:"agentPreset,omitempty"`
 	Active       bool   `json:"active,omitempty"`
 	UpdatedAt    string `json:"updatedAt,omitempty"`
@@ -193,6 +194,9 @@ func parseDSHSessionFile(path string) SessionSummary {
 				}
 				if hdr.Cwd != "" {
 					sum.Cwd = hdr.Cwd
+				}
+				if hdr.Origin != "" {
+					sum.Origin = hdr.Origin
 				}
 				if hdr.AgentPreset != "" {
 					sum.AgentPreset = hdr.AgentPreset

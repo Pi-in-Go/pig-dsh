@@ -27,7 +27,7 @@
       "id": "command:preset",
       "status": "PORTED",
       "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension.go", "symbol": "cmdPreset" }],
-      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestCordisConfigReadOnlyDropInAndOverlayPrecedence" }]
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestPresetChatAndRewindOriginDiscovery" }]
     },
     {
       "id": "command:goal",
@@ -77,6 +77,18 @@
       "code": [{ "file": "piglets/pig-dsh/frontend/frontend.go", "symbol": "Frontend" }],
       "unitTests": [{ "file": "piglets/pig-dsh/frontend/frontend_test.go", "symbol": "TestDSHFrontendStateGoalBarAndNoColorCompliance" }],
       "proofCases": ["pty/dsh-d91-startup-and-resize"]
+    },
+    {
+      "id": "preset:chat",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/config.go", "symbol": "NormalizeAgentPreset" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestPresetChatAndRewindOriginDiscovery" }]
+    },
+    {
+      "id": "session:origin-rewind",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-dsh/extensions/pig-dsh/sessions.go", "symbol": "parseDSHSessionFile" }],
+      "unitTests": [{ "file": "components/pig-dsh/extensions/pig-dsh/extension_test.go", "symbol": "TestPresetChatAndRewindOriginDiscovery" }]
     }
   ]
 }
