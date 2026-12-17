@@ -316,3 +316,48 @@ func TestDSHv4SessionDiscoveryAndAppendOnlyWriteBack(t *testing.T) {
 		t.Fatalf("expected session.lock beside session.v4.jsonl: %v", err)
 	}
 }
+
+func TestPresetChatAndRewindOriginDiscovery(t *testing.T) {
+	if got, ok := NormalizeAgentPreset("chat"); !ok || got != PresetChat {
+		t.Fatalf("NormalizeAgentPreset(chat) = (%q, %v), want (%q, true)", got, ok, PresetChat)
+	}
+	if presets := ValidAgentPresets(); len(presets) != 5 {
+		t.Fatalf("ValidAgentPresets len = %d, want 5", len(presets))
+	}
+	if desc := PresetDescription(PresetChat); !strings.Contains(strings.ToLower(desc), "chat") {
+		t.Fatalf("unexpected PresetChat description: %q", desc)
+	}
+
+	home := t.TempDir()
+	cwd := t.TempDir()
+	dshHome := filepath.Join(home, ".dsh")
+	t.Setenv("DSH_HOME", dshHome)
+	cfg := LoadDSHConfigWithTrust(cwd, home, "", true)
+	foundWorkDirCtx := false
+	for _, p := range cfg.Plugins {
+		if p.ID == "working-directory-context" && p.Enabled {
+			foundWorkDirCtx = true
+		}
+	}
+	if !foundWorkDirCtx {
+		t.Fatalf("expected default Cordis service working-directory-context in cfg.Plugins")
+	}
+
+	sessDir := filepath.Join(dshHome, "sessions", "--tmp-chat--", "dsh-chat-rewind")
+	if err := os.MkdirAll(sessDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dshPath := filepath.Join(sessDir, "session.v4.jsonl")
+	raw := `{"type":"session","version":4,"id":"dsh-chat-rewind","createdAt":1700000000000,"cwd":"/tmp/chat","isSeeded":false,"origin":"rewind","delegationDepth":0,"agentPreset":"chat"}` + "\n" +
+		`{"type":"user/message","seq":0,"time":1700000001000,"data":{"content":"Hello"},"surfaceOp":"append"}` + "\n"
+	if err := os.WriteFile(dshPath, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	discovered := DiscoverSessions(dshHome, filepath.Join(home, ".pig", "agent"), "", nil)
+	if len(discovered) != 1 {
+		t.Fatalf("DiscoverSessions count = %d, want 1", len(discovered))
+	}
+	if discovered[0].AgentPreset != "chat" || discovered[0].Origin != "rewind" {
+		t.Fatalf("discovered = %+v, want AgentPreset=chat Origin=rewind", discovered[0])
+	}
+}

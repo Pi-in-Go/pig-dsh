@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -98,5 +99,15 @@ func TestBridgeHTTPHandlerDoesNotTrustProjectFiles(t *testing.T) {
 	}
 	if len(snap.Config.Warnings) != 1 || !strings.Contains(snap.Config.Warnings[0], "/trust") {
 		t.Fatalf("expected 1 warning mentioning /trust, got %v", snap.Config.Warnings)
+	}
+}
+
+func TestRunHelpPrintsUsageAndReturnsNil(t *testing.T) {
+	var out bytes.Buffer
+	if err := run([]string{"--help"}, &out); err != nil {
+		t.Fatalf("run(--help) error = %v, want nil", err)
+	}
+	if !strings.Contains(out.String(), "pig-dsh-web") || !strings.Contains(out.String(), "-port") {
+		t.Fatalf("expected flag usage in output, got %q", out.String())
 	}
 }

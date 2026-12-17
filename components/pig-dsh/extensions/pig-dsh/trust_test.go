@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/Pi-in-Go/PiG/extensions/sdk"
 )
 
 // wireEnvelope mirrors the PiG extension SDK wire protocol so tests can drive
@@ -120,10 +120,10 @@ func writeWireFrame(t *testing.T, w io.Writer, env wireEnvelope) {
 }
 
 // runSessionStartWithHost boots Extension() over net.Pipe(), answers
-// projectTrustState with hostState (or hostErr when non-nil, simulating an old
-// host that does not know projectTrustState), dispatches session_start, and
+// isProjectTrusted with hostTrusted (or hostErr when non-nil, simulating an old
+// host that does not know isProjectTrusted), dispatches session_start, and
 // returns the recorded host calls and published DSHState snapshot.
-func runSessionStartWithHost(t *testing.T, cwd string, hostState sdk.ProjectTrustState, hostErr *wireError, hasUI bool) (recordedHostCalls, DSHState) {
+func runSessionStartWithHost(t *testing.T, cwd string, hostTrusted bool, hostErr *wireError, hasUI bool) (recordedHostCalls, DSHState) {
 	t.Helper()
 
 	ext := Extension()
@@ -171,11 +171,11 @@ func runSessionStartWithHost(t *testing.T, cwd string, hostState sdk.ProjectTrus
 		case "call":
 			var res wireCallResult
 			switch env.Call.Method {
-			case "projectTrustState":
+			case "isProjectTrusted":
 				if hostErr != nil {
 					res.Error = hostErr
 				} else {
-					b, _ := json.Marshal(map[string]string{"state": string(hostState)})
+					b, _ := json.Marshal(map[string]bool{"trusted": hostTrusted})
 					res.Result = b
 				}
 			case "resolveModel":
@@ -300,7 +300,7 @@ func TestProjectTrustGate_EndToEnd(t *testing.T) {
 		t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
 		makeProjectFixture(t, home, repo)
 
-		rec, st := runSessionStartWithHost(t, repo, sdk.ProjectTrustStateTrusted, nil, true)
+		rec, st := runSessionStartWithHost(t, repo, true, nil, true)
 
 		if st.Permission != PermDangerFullAccess {
 			t.Fatalf("Permission = %q, want danger-full-access", st.Permission)
@@ -321,13 +321,13 @@ func TestProjectTrustGate_EndToEnd(t *testing.T) {
 
 	for _, tc := range []struct {
 		name    string
-		state   sdk.ProjectTrustState
+		trusted bool
 		hostErr *wireError
 		hasUI   bool
 	}{
-		{name: "refused with UI ignores project settings and warns", state: sdk.ProjectTrustStateRefused, hasUI: true},
-		{name: "undecided without UI ignores project settings and records warning", state: sdk.ProjectTrustStateUndecided, hasUI: false},
-		{name: "old host without projectTrustState treated as untrusted", hostErr: &wireError{Code: "unknown_method", Message: "unknown method: projectTrustState"}, hasUI: true},
+		{name: "untrusted with UI ignores project settings and warns", trusted: false, hasUI: true},
+		{name: "untrusted without UI ignores project settings and records warning", trusted: false, hasUI: false},
+		{name: "old host without isProjectTrusted treated as untrusted", hostErr: &wireError{Code: "unknown_method", Message: "unknown method: isProjectTrusted"}, hasUI: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			unsetAgentDirEnv(t)
@@ -337,7 +337,7 @@ func TestProjectTrustGate_EndToEnd(t *testing.T) {
 			t.Setenv("DSH_HOME", filepath.Join(home, ".dsh"))
 			makeProjectFixture(t, home, repo)
 
-			rec, st := runSessionStartWithHost(t, repo, tc.state, tc.hostErr, tc.hasUI)
+			rec, st := runSessionStartWithHost(t, repo, tc.trusted, tc.hostErr, tc.hasUI)
 
 			if st.Permission != PermWorkspaceWrite {
 				t.Fatalf("Permission = %q, want workspace-write (untrusted project must not loosen)", st.Permission)

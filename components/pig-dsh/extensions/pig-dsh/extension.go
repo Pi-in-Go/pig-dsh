@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/Pi-in-Go/PiG/extensions/sdk"
 )
 
 const (
@@ -358,10 +358,11 @@ func (s *dshRuntime) registerCommands(ext *sdk.Extension) {
 		},
 	})
 	ext.RegisterCommand("preset", sdk.CommandOptions{
-		Description: "View or switch DSH agent preset (standard|ptc|minimal|cordis)",
+		Description: "View or switch DSH agent preset (standard|chat|ptc|minimal|cordis)",
 		GetArgumentCompletions: func(prefix string) ([]sdk.AutocompleteItem, error) {
 			return filterCompletions(prefix, []sdk.AutocompleteItem{
 				{Value: "standard", Label: "standard", Description: PresetDescription(PresetStandard)},
+				{Value: "chat", Label: "chat", Description: PresetDescription(PresetChat)},
 				{Value: "ptc", Label: "ptc", Description: PresetDescription(PresetPTC)},
 				{Value: "minimal", Label: "minimal", Description: PresetDescription(PresetMinimal)},
 				{Value: "cordis", Label: "cordis", Description: PresetDescription(PresetCordis)},
@@ -583,7 +584,7 @@ func (s *dshRuntime) cmdPreset(ctx sdk.Context, args string) error {
 	}
 	parsed, ok := NormalizeAgentPreset(arg)
 	if !ok {
-		return sendCommandOutput(ctx, fmt.Sprintf("Unknown agent preset %q. Valid presets: standard, ptc, minimal, cordis.", arg))
+		return sendCommandOutput(ctx, fmt.Sprintf("Unknown agent preset %q. Valid presets: standard, chat, ptc, minimal, cordis.", arg))
 	}
 	s.mu.Lock()
 	s.preset = parsed
@@ -838,6 +839,9 @@ func (s *dshRuntime) buildPromptSection() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "DeepSeek Harness (PiG-DSH) profile=%s preset=%s permission=%s.\n",
 		st.ProfileName, st.Preset, st.Permission)
+	if st.Preset == PresetChat {
+		b.WriteString("Chat preset is ACTIVE: answer conversationally using web search/fetch; avoid workspace mutations unless explicitly asked.\n")
+	}
 	if st.PlanMode {
 		b.WriteString("Plan Mode is ACTIVE (read-only): do not mutate files or run write commands; produce a clear plan.\n")
 		if st.PlanFocus != "" {
