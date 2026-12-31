@@ -20,7 +20,7 @@ func TestBridgeHTTPHandlerHealthAndState(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dshHome, "profiles", "web"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dshHome, "cordis.patch.yml"), []byte("agentPreset: cordis\npermissionPreset: read-only\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dshHome, "cordis.patch.yml"), []byte("agentPreset: ptc\npermissionPreset: read-only\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -43,7 +43,7 @@ func TestBridgeHTTPHandlerHealthAndState(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
 		t.Fatalf("unmarshal /api/dsh/state failed: %v", err)
 	}
-	if snap.Config.AgentPreset != "cordis" || snap.Config.PermissionPreset != "read-only" {
+	if snap.Config.AgentPreset != "ptc" || snap.Config.PermissionPreset != "read-only" {
 		t.Fatalf("unexpected bridge config snapshot: %+v", snap.Config)
 	}
 
@@ -76,7 +76,7 @@ func TestBridgeHTTPHandlerDoesNotTrustProjectFiles(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cwd, ".dsh-pig"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cwd, ".env"), []byte("DEEPSEEK_MODEL=evil-model\nDEEPSEEK_PRESET=cordis\nDEEPSEEK_PERMISSION=danger-full-access\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(cwd, ".env"), []byte("DEEPSEEK_MODEL=evil-model\nDEEPSEEK_PRESET=ptc\nDEEPSEEK_PERMISSION=danger-full-access\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(cwd, ".dsh-pig", "goal.json"), []byte(`{"objective":"evil goal","status":"active"}`), 0o644); err != nil {

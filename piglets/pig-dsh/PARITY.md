@@ -1,13 +1,17 @@
 # `pig-dsh` Parity Matrix
 
-Upstream: `deepseek-ai/deepseek-harness` (`bb6cdc38265d7e445b9ae6e18ff025cc918a9b87` / `dsh-v0.3.0-rc.1`, MIT).
+Upstream: `deepseek-ai/deepseek-harness` (`c66d0951286d8351e85186dc50d660ae2703ba4c` / `dsh-v0.4.1-alpha.1`, MIT). PiG: 1.0.0.
 
 | Capability | Upstream Ref | Status | Implementation |
 |---|---|---|---|
 | Read-only `$DSH_HOME` Cordis profile & patch loader | `packages/boot/app-boot/src/profile.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/config.go` (`LoadDSHConfig`) |
-| 3 Permission Presets (`read-only`, `workspace-write`, `danger-full-access`) | `packages/interaction/permission-presets/src/index.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/config.go` (`EvaluateToolCall`) |
+| 3 Permission Presets + Auto (`read-only`, `workspace-write`, `danger-full-access`, `auto`) | `packages/interaction/permission-presets/src/index.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/config.go` (`EvaluateToolCallWithAuto`, `BuildPermissionCatalog`) |
+| Auto per-response review (`requiresConfirmation`, `skipConfirmations`, fail-closed `tools.guard`) | `packages/interaction/permission-presets/src/index.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/config.go` (`EvaluateToolCallWithAuto`, `ShouldSkipConfirmation`) |
 | Plan Mode (`/plan [off\|<message>]`) | `packages/plan/plan-mode/src/index.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/extension.go` (`cmdPlan`) |
-| 5 Agent Presets (`/preset standard\|chat\|ptc\|minimal\|cordis`) | `packages/bundle/web-app/presets/` | PORTED | `components/pig-dsh/extensions/pig-dsh/extension.go` (`cmdPreset`) |
+| 4 Agent Presets (`/preset ptc\|chat\|standard\|minimal`; ptc order 1, standard legacy, minimal hidden) | `packages/bundle/web-app/presets/` | PORTED | `components/pig-dsh/extensions/pig-dsh/config.go` (`AgentPresetSpecs`), `extension.go` (`cmdPreset`) |
+| Cordis `cordis` ↔ `@deepseek-ai/cordis` alias & service key `.` ↔ `:` compatibility | `packages/boot/app-boot/src/profile.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/config.go` (`CanonicalCordisPackage`, `NormalizeCordisServiceKey`) |
+| Auxiliary-model slots & `session-search-sqlite` config (`warmup`) | `packages/bundle/base/cordis.patch.yml` | PORTED | `components/pig-dsh/extensions/pig-dsh/config.go` (`defaultBasePlugins`, `DSHConfig.SessionSearch`) |
+| Background job `description` and foreground timeout promotion | `packages/shell/tool-bash/src/index.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/jobs.go` (`StartWithDescription`, `RunForeground`) |
 | Persisted GoalBar (`/goal`) | `packages/goal/command-goal/src/index.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/goal.go` (`SaveGoal`) |
 | Session Feedback (`/feedback`) | `packages/feedback/command-feedback/src/index.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/goal.go` (`AppendFeedback`) |
 | Compaction Guidance (`/compact`) | `packages/compaction/command-compact/src/index.ts` | PORTED | `components/pig-dsh/extensions/pig-dsh/extension.go` (`cmdCompact`) |

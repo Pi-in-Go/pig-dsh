@@ -24,14 +24,15 @@ const (
 
 // JobInfo is the serializable snapshot of a background job.
 type JobInfo struct {
-	ID        string    `json:"id"`
-	Command   string    `json:"command"`
-	Workdir   string    `json:"workdir"`
-	Status    string    `json:"status"` // running | completed | failed | killed
-	ExitCode  int       `json:"exitCode"`
-	StartedAt time.Time `json:"startedAt"`
-	EndedAt   time.Time `json:"endedAt,omitempty"`
-	Truncated bool      `json:"truncated,omitempty"`
+	ID          string    `json:"id"`
+	Command     string    `json:"command"`
+	Description string    `json:"description,omitempty"`
+	Workdir     string    `json:"workdir"`
+	Status      string    `json:"status"` // running | completed | failed | killed
+	ExitCode    int       `json:"exitCode"`
+	StartedAt   time.Time `json:"startedAt"`
+	EndedAt     time.Time `json:"endedAt,omitempty"`
+	Truncated   bool      `json:"truncated,omitempty"`
 }
 
 // JobOutputSnapshot is returned by JobManager.Output.
@@ -40,11 +41,21 @@ type JobOutputSnapshot struct {
 	Output string  `json:"output"`
 }
 
+// ForegroundResult is returned by RunForeground. Promoted is true when the
+// foreground deadline elapsed and the still-running job was promoted into the
+// background roster instead of being killed.
+type ForegroundResult struct {
+	Info     JobInfo `json:"info"`
+	Output   string  `json:"output,omitempty"`
+	Promoted bool    `json:"promoted,omitempty"`
+}
+
 type managedJob struct {
-	id        string
-	command   string
-	workdir   string
-	startedAt time.Time
+	id          string
+	command     string
+	description string
+	workdir     string
+	startedAt   time.Time
 
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
@@ -88,14 +99,15 @@ func (j *managedJob) snapshotInfo() JobInfo {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return JobInfo{
-		ID:        j.id,
-		Command:   j.command,
-		Workdir:   j.workdir,
-		Status:    j.status,
-		ExitCode:  j.exitCode,
-		StartedAt: j.startedAt,
-		EndedAt:   j.endedAt,
-		Truncated: j.truncated,
+		ID:          j.id,
+		Command:     j.command,
+		Description: j.description,
+		Workdir:     j.workdir,
+		Status:      j.status,
+		ExitCode:    j.exitCode,
+		StartedAt:   j.startedAt,
+		EndedAt:     j.endedAt,
+		Truncated:   j.truncated,
 	}
 }
 
@@ -108,14 +120,15 @@ func (j *managedJob) snapshotOutput(tailBytes int) JobOutputSnapshot {
 	}
 	return JobOutputSnapshot{
 		Info: JobInfo{
-			ID:        j.id,
-			Command:   j.command,
-			Workdir:   j.workdir,
-			Status:    j.status,
-			ExitCode:  j.exitCode,
-			StartedAt: j.startedAt,
-			EndedAt:   j.endedAt,
-			Truncated: j.truncated,
+			ID:          j.id,
+			Command:     j.command,
+			Description: j.description,
+			Workdir:     j.workdir,
+			Status:      j.status,
+			ExitCode:    j.exitCode,
+			StartedAt:   j.startedAt,
+			EndedAt:     j.endedAt,
+			Truncated:   j.truncated,
 		},
 		Output: raw,
 	}
@@ -138,15 +151,31 @@ func NewJobManager() *JobManager {
 
 // Start launches a background command under context cancellation and process-group isolation.
 func (m *JobManager) Start(parent context.Context, workdir, command string, timeout time.Duration) (JobInfo, error) {
-	command = strings.TrimSpace(command)
-	if command == "" {
-		return JobInfo{}, errors.New("command must not be empty")
-	}
+	return m.StartWithDescription(parent, workdir, "", command, timeout)
+}
+
+// StartWithDescription launches a background command with an optional runtime
+// description carried on the job identity.
+func (m *JobManager) StartWithDescription(parent context.Context, workdir, description, command string, timeout time.Duration) (JobInfo, error) {
 	if timeout <= 0 {
 		timeout = defaultJobTimeout
 	}
 	if timeout > maxJobTimeout {
 		timeout = maxJobTimeout
+	}
+	job, err := m.start(parent, workdir, description, command, timeout)
+	if err != nil {
+		return JobInfo{}, err
+	}
+	return job.snapshotInfo(), nil
+}
+
+// start launches one managed process. A positive timeout bounds the job's
+// lifetime; zero leaves it unbounded until parent cancellation or Kill.
+func (m *JobManager) start(parent context.Context, workdir, description, command string, timeout time.Duration) (*managedJob, error) {
+	command = strings.TrimSpace(command)
+	if command == "" {
+		return nil, errors.New("command must not be empty")
 	}
 	if parent == nil {
 		parent = context.Background()
@@ -155,17 +184,21 @@ func (m *JobManager) Start(parent context.Context, workdir, command string, time
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return JobInfo{}, errors.New("job manager is shut down")
+		return nil, errors.New("job manager is shut down")
 	}
 	if len(m.jobs) >= maxManagedJobs {
 		m.evictOldestFinishedLocked()
 		if len(m.jobs) >= maxManagedJobs {
 			m.mu.Unlock()
-			return JobInfo{}, fmt.Errorf("maximum background jobs (%d) reached; kill or wait for existing jobs", maxManagedJobs)
+			return nil, fmt.Errorf("maximum background jobs (%d) reached; kill or wait for existing jobs", maxManagedJobs)
 		}
 	}
 	id := fmt.Sprintf("job-%d", m.seq.Add(1))
-	ctx, cancel := context.WithTimeout(parent, timeout)
+	ctx, cancel := context.WithCancel(parent)
+	if timeout > 0 {
+		cancel()
+		ctx, cancel = context.WithTimeout(parent, timeout)
+	}
 
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
@@ -184,14 +217,15 @@ func (m *JobManager) Start(parent context.Context, workdir, command string, time
 	cmd.WaitDelay = 2 * time.Second
 
 	job := &managedJob{
-		id:        id,
-		command:   command,
-		workdir:   workdir,
-		startedAt: time.Now().UTC(),
-		cmd:       cmd,
-		cancel:    cancel,
-		doneCh:    make(chan struct{}),
-		status:    "running",
+		id:          id,
+		command:     command,
+		description: strings.TrimSpace(description),
+		workdir:     workdir,
+		startedAt:   time.Now().UTC(),
+		cmd:         cmd,
+		cancel:      cancel,
+		doneCh:      make(chan struct{}),
+		status:      "running",
 	}
 	w := jobBufferWriter{job: job}
 	cmd.Stdout = w
@@ -200,7 +234,7 @@ func (m *JobManager) Start(parent context.Context, workdir, command string, time
 	if err := cmd.Start(); err != nil {
 		cancel()
 		m.mu.Unlock()
-		return JobInfo{}, fmt.Errorf("failed to start job: %w", err)
+		return nil, fmt.Errorf("failed to start job: %w", err)
 	}
 
 	m.jobs[id] = job
@@ -229,7 +263,37 @@ func (m *JobManager) Start(parent context.Context, workdir, command string, time
 		job.mu.Unlock()
 	}()
 
-	return job.snapshotInfo(), nil
+	return job, nil
+}
+
+// RunForeground runs a command in the foreground until it finishes or the
+// timeout elapses. On timeout the still-running job is promoted into the
+// background roster (kept alive with its description) instead of being killed.
+func (m *JobManager) RunForeground(parent context.Context, workdir, description, command string, timeout time.Duration) (ForegroundResult, error) {
+	if timeout <= 0 {
+		timeout = defaultJobTimeout
+	}
+	if timeout > maxJobTimeout {
+		timeout = maxJobTimeout
+	}
+	if parent == nil {
+		parent = context.Background()
+	}
+	job, err := m.start(parent, workdir, description, command, 0)
+	if err != nil {
+		return ForegroundResult{}, err
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-job.doneCh:
+		snap := job.snapshotOutput(0)
+		return ForegroundResult{Info: snap.Info, Output: snap.Output}, nil
+	case <-timer.C:
+		return ForegroundResult{Info: job.snapshotInfo(), Promoted: true}, nil
+	case <-parent.Done():
+		return ForegroundResult{}, parent.Err()
+	}
 }
 
 // List returns all tracked jobs sorted newest-first.

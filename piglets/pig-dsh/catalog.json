@@ -1,10 +1,10 @@
 {
   "featured": false,
-  "updatedAt": "2026-12-13",
+  "updatedAt": "2026-12-31",
   "languages": ["go"],
   "notes": [
-    "An unofficial Go homage to DeepSeek Harness (deepseek-ai/deepseek-harness, MIT) on PiG v0.9.5. Not affiliated with or endorsed by DeepSeek. Pinned against dsh-v0.3.0-rc.1 (commit bb6cdc38265d7e445b9ae6e18ff025cc918a9b87); PARITY.md lists every ported surface.",
-    "Fuses components/pig-dsh, pig-mcp-adapter, and the native D91 PiG-DSH TUI frontend (piglets/pig-dsh/frontend) into a single binary with 5 agent presets (/preset standard|chat|ptc|minimal|cordis), 3 permission presets (read-only, workspace-write, danger-full-access) plus /plan mode, persisted GoalBar (/goal), /feedback, /compact, background job tools (job_list, job_output, job_kill), bidirectional DSH v4 session takeover (/takeover), and Piggy/mygo web+desktop bridge (/dsh-web).",
+    "An unofficial Go homage to DeepSeek Harness (deepseek-ai/deepseek-harness, MIT) on PiG 1.0.0. Not affiliated with or endorsed by DeepSeek. Pinned against dsh-v0.4.1-alpha.1 (commit c66d0951286d8351e85186dc50d660ae2703ba4c); PARITY.md lists every ported surface.",
+    "Fuses components/pig-dsh, pig-mcp-adapter, and the native D91 PiG-DSH TUI frontend (piglets/pig-dsh/frontend) into a single binary with 4 agent presets (/preset ptc|chat|standard|minimal), 3 permission presets plus Auto per-response review, /plan mode, auxiliary-model slots and session-search-sqlite config, persisted GoalBar (/goal), /feedback, /compact, background job tools with descriptions and foreground timeout promotion (job_list, job_output, job_kill), bidirectional DSH v4 session takeover (/takeover), and Piggy/mygo web+desktop bridge (/dsh-web).",
     "Reads $DSH_HOME Cordis profiles, patch YAML, and project trust paths strictly read-only without mutating existing DSH configuration files."
   ]
 }

@@ -1,5 +1,5 @@
 name: pig-dsh
-description: "Unofficial Go port of DeepSeek Harness (dsh, MIT) as a fused PiG v0.9.0 Piglet with read-only $DSH_HOME Cordis profile/patch loader, 4 agent presets, 3 permission presets + Plan Mode, GoalBar, background job tools, bidirectional DSH v4 session takeover, native D91 PiG-DSH TUI, and Piggy/mygo web+desktop bridge."
+description: "Unofficial Go port of DeepSeek Harness (dsh-v0.4.1-alpha.1, MIT) as a fused PiG 1.0.0 Piglet with read-only $DSH_HOME Cordis profile/patch loader (incl. auxiliary-model slots and session-search-sqlite), 4 agent presets, 3 permission presets + Auto per-response review + Plan Mode, GoalBar, background job tools with descriptions/timeout promotion, bidirectional DSH v4 session takeover, native D91 PiG-DSH TUI, and Piggy/mygo web+desktop bridge."
 release:
   version: 0.1.0
 build:

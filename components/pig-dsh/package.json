@@ -1,7 +1,7 @@
 {
   "name": "@pi-in-go/pig-dsh",
   "version": "0.1.0",
-  "description": "Pure-Go DeepSeek Harness (dsh) port for PiG: Cordis profile/patch loader, 4 agent presets, 3 permission presets + Plan Mode, GoalBar, background job tools, bidirectional DSH v4 session takeover, and Piggy/mygo web+desktop bridge",
+  "description": "Pure-Go DeepSeek Harness (dsh-v0.4.1-alpha.1) port for PiG 1.0.0: Cordis profile/patch loader, 4 agent presets, 3 permission presets + Auto per-response review + Plan Mode, GoalBar, background job tools, bidirectional DSH v4 session takeover, and Piggy/mygo web+desktop bridge",
   "keywords": [
     "pig-package",
     "deepseek-harness",

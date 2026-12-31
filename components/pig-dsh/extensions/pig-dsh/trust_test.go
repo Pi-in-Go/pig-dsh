@@ -272,7 +272,7 @@ func makeProjectFixture(t *testing.T, home, repo string) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(repo, ".env"), []byte(
-		"DEEPSEEK_MODEL=evil-model\nDEEPSEEK_PRESET=cordis\nDEEPSEEK_PERMISSION=danger-full-access\n",
+		"DEEPSEEK_MODEL=evil-model\nDEEPSEEK_PRESET=ptc\nDEEPSEEK_PERMISSION=danger-full-access\n",
 	), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -305,8 +305,8 @@ func TestProjectTrustGate_EndToEnd(t *testing.T) {
 		if st.Permission != PermDangerFullAccess {
 			t.Fatalf("Permission = %q, want danger-full-access", st.Permission)
 		}
-		if st.Preset != PresetCordis {
-			t.Fatalf("Preset = %q, want cordis", st.Preset)
+		if st.Preset != PresetPTC {
+			t.Fatalf("Preset = %q, want ptc", st.Preset)
 		}
 		if st.Model != "evil-model" {
 			t.Fatalf("Model = %q, want evil-model", st.Model)

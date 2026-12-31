@@ -51,20 +51,21 @@ type DSHState struct {
 type dshRuntime struct {
 	mu sync.RWMutex
 
-	cfg        DSHConfig
-	preset     AgentPreset
-	permission PermissionPreset
-	planMode   bool
-	planFocus  string
-	goal       GoalState
-	cwd        string
-	homeDir    string
-	model      string
-	gitBranch  string
-	gitDirty   bool
-	linked     *LinkedSession
-	sessions   []SessionSummary
-	jobs       *JobManager
+	cfg           DSHConfig
+	preset        AgentPreset
+	permission    PermissionPreset
+	planMode      bool
+	planFocus     string
+	goal          GoalState
+	cwd           string
+	homeDir       string
+	model         string
+	gitBranch     string
+	gitDirty      bool
+	linked        *LinkedSession
+	sessions      []SessionSummary
+	jobs          *JobManager
+	autoAvailable bool
 
 	gitProbeRunning bool
 	gitProbePending bool
@@ -81,9 +82,10 @@ func newDSHRuntime() *dshRuntime {
 			PermissionPreset: PermWorkspaceWrite,
 			WebURL:           "http://127.0.0.1:3080",
 		},
-		preset:     PresetStandard,
-		permission: PermWorkspaceWrite,
-		jobs:       NewJobManager(),
+		preset:        PresetStandard,
+		permission:    PermWorkspaceWrite,
+		jobs:          NewJobManager(),
+		autoAvailable: true,
 	}
 }
 
@@ -193,9 +195,10 @@ func (s *dshRuntime) registerLifecycle(ext *sdk.Extension) {
 		s.mu.RLock()
 		perm := s.permission
 		planMode := s.planMode
+		autoAvailable := s.autoAvailable
 		s.mu.RUnlock()
 
-		verdict := EvaluateToolCall(perm, planMode, toolName, input)
+		verdict := EvaluateToolCallWithAuto(perm, planMode, autoAvailable, toolName, input)
 		switch verdict.Decision {
 		case DecisionDeny:
 			return map[string]any{
@@ -324,12 +327,13 @@ func (s *dshRuntime) registerTools(ext *sdk.Extension) {
 
 func (s *dshRuntime) registerCommands(ext *sdk.Extension) {
 	ext.RegisterCommand("permission", sdk.CommandOptions{
-		Description: "View or switch DSH permission preset (read-only|workspace-write|danger-full-access|cycle)",
+		Description: "View or switch DSH permission preset (read-only|workspace-write|danger-full-access|auto|cycle)",
 		GetArgumentCompletions: func(prefix string) ([]sdk.AutocompleteItem, error) {
 			return filterCompletions(prefix, []sdk.AutocompleteItem{
 				{Value: "read-only", Label: "read-only", Description: "Allow read-only tools only"},
 				{Value: "workspace-write", Label: "workspace-write", Description: "Allow workspace edits; gate risky shell commands"},
 				{Value: "danger-full-access", Label: "danger-full-access", Description: "Unrestricted tool execution"},
+				{Value: "auto", Label: "auto", Description: "Per-response review (requires confirmation)"},
 				{Value: "cycle", Label: "cycle", Description: "Cycle to next permission preset"},
 			}), nil
 		},
@@ -358,15 +362,17 @@ func (s *dshRuntime) registerCommands(ext *sdk.Extension) {
 		},
 	})
 	ext.RegisterCommand("preset", sdk.CommandOptions{
-		Description: "View or switch DSH agent preset (standard|chat|ptc|minimal|cordis)",
+		Description: "View or switch DSH agent preset (ptc|chat|standard|minimal)",
 		GetArgumentCompletions: func(prefix string) ([]sdk.AutocompleteItem, error) {
-			return filterCompletions(prefix, []sdk.AutocompleteItem{
-				{Value: "standard", Label: "standard", Description: PresetDescription(PresetStandard)},
-				{Value: "chat", Label: "chat", Description: PresetDescription(PresetChat)},
-				{Value: "ptc", Label: "ptc", Description: PresetDescription(PresetPTC)},
-				{Value: "minimal", Label: "minimal", Description: PresetDescription(PresetMinimal)},
-				{Value: "cordis", Label: "cordis", Description: PresetDescription(PresetCordis)},
-			}), nil
+			items := make([]sdk.AutocompleteItem, 0, len(AgentPresetSpecs()))
+			for _, spec := range AgentPresetSpecs() {
+				items = append(items, sdk.AutocompleteItem{
+					Value:       string(spec.ID),
+					Label:       string(spec.ID),
+					Description: spec.Description,
+				})
+			}
+			return filterCompletions(prefix, items), nil
 		},
 		Handler: func(ctx sdk.Context, args string) error {
 			return s.cmdPreset(ctx, args)
@@ -433,7 +439,7 @@ func (s *dshRuntime) cmdPermission(ctx sdk.Context, args string) error {
 		cur := s.permission
 		plan := s.planMode
 		s.mu.RUnlock()
-		msg := fmt.Sprintf("DSH permission preset: %s (options: read-only | workspace-write | danger-full-access)", PermissionLabel(cur))
+		msg := fmt.Sprintf("DSH permission preset: %s (options: read-only | workspace-write | danger-full-access | auto)", PermissionLabel(cur))
 		if plan {
 			msg += " [Plan Mode ACTIVE]"
 		}
@@ -449,7 +455,7 @@ func (s *dshRuntime) cmdPermission(ctx sdk.Context, args string) error {
 	} else {
 		parsed, ok := NormalizePermissionPreset(arg)
 		if !ok {
-			return sendCommandOutput(ctx, fmt.Sprintf("Unknown permission preset %q. Valid presets: read-only, workspace-write, danger-full-access.", arg))
+			return sendCommandOutput(ctx, fmt.Sprintf("Unknown permission preset %q. Valid presets: read-only, workspace-write, danger-full-access, auto.", arg))
 		}
 		s.mu.Lock()
 		s.permission = parsed
@@ -584,7 +590,7 @@ func (s *dshRuntime) cmdPreset(ctx sdk.Context, args string) error {
 	}
 	parsed, ok := NormalizeAgentPreset(arg)
 	if !ok {
-		return sendCommandOutput(ctx, fmt.Sprintf("Unknown agent preset %q. Valid presets: standard, chat, ptc, minimal, cordis.", arg))
+		return sendCommandOutput(ctx, fmt.Sprintf("Unknown agent preset %q. Valid presets: ptc, chat, standard, minimal.", arg))
 	}
 	s.mu.Lock()
 	s.preset = parsed

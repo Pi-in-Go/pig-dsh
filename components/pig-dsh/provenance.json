@@ -9,9 +9,9 @@
     {
       "name": "deepseek-ai/deepseek-harness",
       "repo": "https://github.com/deepseek-ai/deepseek-harness",
-      "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+      "commit": "c66d0951286d8351e85186dc50d660ae2703ba4c",
       "license": "MIT",
-      "notes": "Go PiG port of DeepSeek Harness (dsh, synced to dsh-v0.3.0-rc.1) profile/patch drop-in, 5 agent presets (incl. chat), permissions, background jobs, GoalBar, and DSH v4 sessions (incl. rewind origin)."
+      "notes": "Go PiG 1.0.0 port of DeepSeek Harness (dsh, synced to dsh-v0.4.1-alpha.1) profile/patch drop-in, 4 agent presets (ptc, chat, standard, minimal), permissions incl. Auto per-response review, auxiliary-model slots and session-search-sqlite config, background jobs with description and foreground timeout promotion, GoalBar, and DSH v4 sessions (incl. rewind origin)."
     }
   ]
 }
