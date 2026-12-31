@@ -1,17 +1,16 @@
 package pigdsh
 
-import "github.com/MichaelKinsy/PiG/extensions/sdk"
+import "github.com/Pi-in-Go/PiG/extensions/sdk"
 
-// IsProjectExplicitlyTrusted reports whether the host's three-state project
-// trust decision is explicitly trusted (`sdk.ProjectTrustStateTrusted`).
+// IsProjectExplicitlyTrusted reports whether the host reports the current
+// project as trusted (`ctx.IsProjectTrusted()`).
 //
-// `sdk.ProjectTrustStateRefused`, `sdk.ProjectTrustStateUndecided`, any
-// unknown value, or any error (including an older host that does not implement
-// `projectTrustState`) is treated as not trusted.
+// False or any error (including an older host that does not implement
+// `isProjectTrusted`) is treated as not trusted.
 func IsProjectExplicitlyTrusted(ctx sdk.Context) bool {
-	state, err := ctx.ProjectTrustState()
+	trusted, err := ctx.IsProjectTrusted()
 	if err != nil {
 		return false
 	}
-	return state == sdk.ProjectTrustStateTrusted
+	return trusted
 }

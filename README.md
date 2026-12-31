@@ -15,7 +15,7 @@
 
 ---
 
-`pig-dsh` ports [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) (commit `da0d984253`, MIT) to [PiG](https://github.com/MichaelKinsy/PiG) as a single Go binary with a terminal frontend, Tern native surface support, and read-only `$DSH_HOME` (`~/.dsh`) drop-in loading.
+`pig-dsh` ports [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) (`dsh-v0.4.1-alpha.1`, commit `c66d0951286d`, MIT) to [PiG](https://github.com/Pi-in-Go/PiG) 1.0.0 as a single Go binary with a terminal frontend, Tern native surface support, and read-only `$DSH_HOME` (`~/.dsh`) drop-in loading.
 
 ## Build and run
 
@@ -37,9 +37,9 @@ pig piglet build dist/staged/piglets/pig-dsh/piglet.yaml --format binary --out .
 
 | Surface | Details |
 | --- | --- |
-| Config drop-in | Read-only `$DSH_HOME` (`~/.dsh`) profile and patch loader |
-| Presets & permissions | `/preset` (`standard`, `ptc`, `minimal`, `cordis`), `/permission` / `Shift+Tab` (`read-only`, `workspace-write`, `danger-full-access`), `/plan` |
-| Background jobs | `job_list`, `job_output`, `job_kill` |
+| Config drop-in | Read-only `$DSH_HOME` (`~/.dsh`) profile and patch loader, including `auxiliary-model` slots and `session-search-sqlite` |
+| Presets & permissions | `/preset` (`ptc`, `chat`, `standard`, `minimal`), `/permission` / `Shift+Tab` (`read-only`, `workspace-write`, `danger-full-access`), `auto` per-response review, `/plan` |
+| Background jobs | `job_list`, `job_output`, `job_kill`, description-aware jobs with foreground timeout promotion |
 | Workspace state | Persisted GoalBar (`/goal`), session feedback (`/feedback`), DSH v4 session takeover (`/sessions`, `/takeover`) |
 | Web bridge | Standalone `cmd/pig-dsh-web` (see [`docs/PIGGY-MYGO-INTEGRATION.md`](docs/PIGGY-MYGO-INTEGRATION.md)) |
 

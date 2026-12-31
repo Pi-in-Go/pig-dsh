@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	fe "github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
-	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
+	fe "github.com/Pi-in-Go/PiG/extensions/sdk/frontend"
+	"github.com/Pi-in-Go/PiG/extensions/sdk/tui"
 )
 
 const (
@@ -159,6 +159,8 @@ func (s *dshSession) permissionColorLocked(pal themePalette) string {
 		return pal.fgWarning
 	case "danger-full-access":
 		return pal.fgDanger
+	case "auto":
+		return pal.fgWarning
 	default:
 		return pal.fgSuccess
 	}

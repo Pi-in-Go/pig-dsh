@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,7 @@ func TestBridgeHTTPHandlerHealthAndState(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dshHome, "profiles", "web"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dshHome, "cordis.patch.yml"), []byte("agentPreset: cordis\npermissionPreset: read-only\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dshHome, "cordis.patch.yml"), []byte("agentPreset: ptc\npermissionPreset: read-only\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -42,7 +43,7 @@ func TestBridgeHTTPHandlerHealthAndState(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
 		t.Fatalf("unmarshal /api/dsh/state failed: %v", err)
 	}
-	if snap.Config.AgentPreset != "cordis" || snap.Config.PermissionPreset != "read-only" {
+	if snap.Config.AgentPreset != "ptc" || snap.Config.PermissionPreset != "read-only" {
 		t.Fatalf("unexpected bridge config snapshot: %+v", snap.Config)
 	}
 
@@ -75,7 +76,7 @@ func TestBridgeHTTPHandlerDoesNotTrustProjectFiles(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cwd, ".dsh-pig"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cwd, ".env"), []byte("DEEPSEEK_MODEL=evil-model\nDEEPSEEK_PRESET=cordis\nDEEPSEEK_PERMISSION=danger-full-access\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(cwd, ".env"), []byte("DEEPSEEK_MODEL=evil-model\nDEEPSEEK_PRESET=ptc\nDEEPSEEK_PERMISSION=danger-full-access\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(cwd, ".dsh-pig", "goal.json"), []byte(`{"objective":"evil goal","status":"active"}`), 0o644); err != nil {
@@ -98,5 +99,15 @@ func TestBridgeHTTPHandlerDoesNotTrustProjectFiles(t *testing.T) {
 	}
 	if len(snap.Config.Warnings) != 1 || !strings.Contains(snap.Config.Warnings[0], "/trust") {
 		t.Fatalf("expected 1 warning mentioning /trust, got %v", snap.Config.Warnings)
+	}
+}
+
+func TestRunHelpPrintsUsageAndReturnsNil(t *testing.T) {
+	var out bytes.Buffer
+	if err := run([]string{"--help"}, &out); err != nil {
+		t.Fatalf("run(--help) error = %v, want nil", err)
+	}
+	if !strings.Contains(out.String(), "pig-dsh-web") || !strings.Contains(out.String(), "-port") {
+		t.Fatalf("expected flag usage in output, got %q", out.String())
 	}
 }

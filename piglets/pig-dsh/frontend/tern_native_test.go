@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	fe "github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
-	"github.com/MichaelKinsy/PiG/extensions/sdk/tui"
 	"github.com/MichaelKinsy/pigpen/piglets/pig-tern/frontend/terntest"
-	"github.com/stencil-hq/tern-sdk/go/tern"
+	fe "github.com/Pi-in-Go/PiG/extensions/sdk/frontend"
+	"github.com/Pi-in-Go/PiG/extensions/sdk/tui"
+	"github.com/stencil-hq/tern/sdk/go/tern"
 )
 
 func TestTernNativeBrandWelcomeAndStructuredTranscript(t *testing.T) {
@@ -161,8 +161,18 @@ func TestTernNativeBrandWelcomeAndStructuredTranscript(t *testing.T) {
 		},
 	)
 
-	if toasts := terntest.NodesByKind(ops, tern.KindToast); len(toasts) == 0 {
-		t.Fatalf("expected native toast node")
+	// Tern SDK v1.0.1 renders PiG fe.Toast as a notice node (KindAnsi with
+	// chatPart "notice"), not tern.KindToast, which is reserved for the
+	// short-lived over-the-window toast.
+	foundNotice := false
+	for _, n := range terntest.NodesByKind(ops, tern.KindAnsi) {
+		if terntest.StringProp(n, "chatPart") == "notice" && strings.Contains(terntest.StringProp(n, "text"), "read-only mode active") {
+			foundNotice = true
+			break
+		}
+	}
+	if !foundNotice {
+		t.Fatalf("expected native notice node for warning toast, got %#v", ops)
 	}
 	if rules := terntest.NodesByRole(ops, "dsh.compaction"); len(rules) != 1 || rules[0]["k"] != tern.KindRule {
 		t.Fatalf("expected 1 KindRule dsh.compaction node, got %#v", rules)
@@ -604,25 +614,22 @@ func TestTernNativeOverlayMapperSelectorSettingsAndQueuedMessages(t *testing.T) 
 	}
 	_ = host.ApplyOps(fe.Op{Kind: fe.Remove, Region: fe.RegionDock, ID: "settings.1"})
 
-	// 5. Frame.QueuedMessages renders pig-tern's native queued messages strip in the dock.
-	if err := sess.Apply(fe.Frame{
-		QueuedMessages: &fe.QueuedMessages{
-			Steering:  []string{"focus on tests"},
-			FollowUps: []string{"then run vet"},
-		},
-	}); err != nil {
-		t.Fatalf("Apply QueuedMessages: %v", err)
+	// 5. PiG SDK v0.9.6 carries no Frame.QueuedMessages field; applying a frame
+	// with ops still drains cleanly and never fabricates a queued strip.
+	if err := sess.Apply(fe.Frame{Ops: []fe.Op{{
+		Kind:   fe.Remove,
+		Region: fe.RegionDock,
+		ID:     "settings.1",
+	}}}); err != nil {
+		t.Fatalf("Apply empty-queue frame: %v", err)
 	}
-	host.Eventually("queued messages rendered in dock", func() bool {
-		for _, f := range host.Frames() {
-			if fops, ok := f.Body["ops"].([]any); ok {
-				if len(terntest.NodesByRole(fops, "pig.queued")) > 0 {
-					return true
-				}
+	for _, f := range host.Frames() {
+		if fops, ok := f.Body["ops"].([]any); ok {
+			if len(terntest.NodesByRole(fops, "pig.queued")) > 0 {
+				t.Fatalf("unexpected pig.queued node without SDK queued-message input")
 			}
 		}
-		return false
-	})
+	}
 
 	if ignored := host.IgnoredActions(); len(ignored) != 0 {
 		t.Fatalf("IgnoredActions = %+v, want empty", ignored)

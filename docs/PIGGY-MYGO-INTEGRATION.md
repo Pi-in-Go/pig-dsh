@@ -1,6 +1,6 @@
 # Piggy / `mygo` Desktop & Web Workbench Integration for `pig-dsh`
 
-`pig-dsh` is designed to run both as a standalone fused PiG v0.9.0 CLI/TUI binary (`pig-dsh`) and as a first-class harness inside **`Pi-in-Go/piggy`** (the Go multi-surface workbench built on Chord v2 + `mygo` v0.10.0).
+`pig-dsh` is designed to run both as a standalone fused PiG 1.0.0 CLI/TUI binary (`pig-dsh`) and as a first-class harness inside **`Pi-in-Go/piggy`** (the Go multi-surface workbench built on Chord v2 + `mygo` v0.10.0).
 
 ## Architecture
 

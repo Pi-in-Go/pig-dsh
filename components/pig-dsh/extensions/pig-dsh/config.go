@@ -10,23 +10,71 @@ import (
 	"strings"
 )
 
-// AgentPreset identifies one of DeepSeek Harness's 4 official agent presets.
+// AgentPreset identifies one of DeepSeek Harness's official agent presets.
 type AgentPreset string
 
 const (
 	PresetStandard AgentPreset = "standard"
+	PresetChat     AgentPreset = "chat"
 	PresetPTC      AgentPreset = "ptc"
 	PresetMinimal  AgentPreset = "minimal"
-	PresetCordis   AgentPreset = "cordis"
 )
 
-// PermissionPreset identifies one of DeepSeek Harness's 3 official permission presets.
+// PresetAvailability mirrors upstream agent-preset availability metadata.
+type PresetAvailability string
+
+const (
+	PresetAvailable PresetAvailability = "available"
+	PresetLegacy    PresetAvailability = "legacy"
+	PresetHidden    PresetAvailability = "hidden"
+)
+
+// AgentPresetSpec describes one DSH agent preset's ordering and availability.
+type AgentPresetSpec struct {
+	ID             AgentPreset
+	Order          int
+	Availability   PresetAvailability
+	Description    string
+	ExposedToolCUA string
+}
+
+// PermissionPreset identifies one of DeepSeek Harness's permission presets,
+// including the per-response review Auto preset.
 type PermissionPreset string
 
 const (
 	PermReadOnly         PermissionPreset = "read-only"
 	PermWorkspaceWrite   PermissionPreset = "workspace-write"
 	PermDangerFullAccess PermissionPreset = "danger-full-access"
+	PermAuto             PermissionPreset = "auto"
+)
+
+// PermissionOption is the client-facing catalog entry for a permission preset.
+type PermissionOption struct {
+	Value                PermissionPreset `json:"value"`
+	Name                 string           `json:"name"`
+	Description          string           `json:"description,omitempty"`
+	RequiresConfirmation bool             `json:"requiresConfirmation,omitempty"`
+}
+
+// PermissionCatalog mirrors the upstream permission preset catalog.
+type PermissionCatalog struct {
+	Options        []PermissionOption `json:"options"`
+	DefaultOptions []PermissionOption `json:"defaultOptions"`
+	DefaultPreset  PermissionPreset   `json:"defaultPreset"`
+}
+
+// SessionSearchConfig models the session-search-sqlite Cordis row.
+type SessionSearchConfig struct {
+	Enabled bool `json:"enabled"`
+	Warmup  bool `json:"warmup"`
+}
+
+const (
+	// CordisPackage is the canonical npm package name for Cordis.
+	CordisPackage = "@deepseek-ai/cordis"
+	// cordisLegacyPackage is accepted as an alias for CordisPackage.
+	cordisLegacyPackage = "cordis"
 )
 
 // ToolDecision is the enforcement outcome for a tool call.
@@ -47,26 +95,30 @@ type ToolVerdict struct {
 
 // PluginEntry describes a Cordis plugin or service discovered from DSH profile/patch config.
 type PluginEntry struct {
-	ID      string `json:"id"`
-	Package string `json:"package,omitempty"`
-	Enabled bool   `json:"enabled"`
-	Source  string `json:"source"` // "profile-bundle" | "profile-patch" | "home-patch" | "default"
+	ID      string            `json:"id"`
+	Package string            `json:"package,omitempty"`
+	Enabled bool              `json:"enabled"`
+	Source  string            `json:"source"` // "profile-bundle" | "profile-patch" | "home-patch" | "default"
+	Config  map[string]string `json:"config,omitempty"`
 }
 
 // DSHConfig holds the read-only drop-in configuration loaded from $DSH_HOME and <cwd>.
 type DSHConfig struct {
-	DSHHome                string           `json:"dshHome"`
-	ProfileName            string           `json:"profileName"`
-	Bundles                []string         `json:"bundles,omitempty"`
-	Plugins                []PluginEntry    `json:"plugins,omitempty"`
-	AgentPreset            AgentPreset      `json:"agentPreset"`
-	PermissionPreset       PermissionPreset `json:"permissionPreset"`
-	DefaultModel           string           `json:"defaultModel,omitempty"`
-	CredentialsPresent     bool             `json:"credentialsPresent"`
-	EnvSources             []string         `json:"envSources,omitempty"`
-	WebURL                 string           `json:"webUrl,omitempty"`
-	Warnings               []string         `json:"warnings,omitempty"`
-	IgnoredProjectSettings []string         `json:"ignoredProjectSettings,omitempty"`
+	DSHHome                string               `json:"dshHome"`
+	ProfileName            string               `json:"profileName"`
+	Bundles                []string             `json:"bundles,omitempty"`
+	Plugins                []PluginEntry        `json:"plugins,omitempty"`
+	AgentPreset            AgentPreset          `json:"agentPreset"`
+	PermissionPreset       PermissionPreset     `json:"permissionPreset"`
+	DefaultModel           string               `json:"defaultModel,omitempty"`
+	CredentialsPresent     bool                 `json:"credentialsPresent"`
+	EnvSources             []string             `json:"envSources,omitempty"`
+	WebURL                 string               `json:"webUrl,omitempty"`
+	Warnings               []string             `json:"warnings,omitempty"`
+	IgnoredProjectSettings []string             `json:"ignoredProjectSettings,omitempty"`
+	SkipConfirmations      []string             `json:"skipConfirmations,omitempty"`
+	AuxiliaryModelSlots    []string             `json:"auxiliaryModelSlots,omitempty"`
+	SessionSearch          *SessionSearchConfig `json:"sessionSearch,omitempty"`
 }
 
 // ResolveDSHHome returns $DSH_HOME if set, else ~/.dsh.
@@ -83,9 +135,24 @@ func ResolveDSHHome(homeDir string) string {
 	return filepath.Join(homeDir, ".dsh")
 }
 
-// ValidAgentPresets returns the 4 official DSH agent presets.
+// AgentPresetSpecs returns the official DSH agent preset metadata in display order.
+func AgentPresetSpecs() []AgentPresetSpec {
+	return []AgentPresetSpec{
+		{ID: PresetPTC, Order: 1, Availability: PresetAvailable, Description: "Programmatic Tool Calling workflow orchestration", ExposedToolCUA: "cua"},
+		{ID: PresetChat, Order: 2, Availability: PresetAvailable, Description: "Conversational chat mode (web search & fetch, no workspace coding tools)"},
+		{ID: PresetStandard, Order: 3, Availability: PresetLegacy, Description: "Legacy full toolset (filesystem, search, shell, jobs, goals, planning)", ExposedToolCUA: "cua_run_code"},
+		{ID: PresetMinimal, Order: 4, Availability: PresetHidden, Description: "Minimal persistent shell + read_image toolset"},
+	}
+}
+
+// ValidAgentPresets returns the 4 official DSH agent presets in display order.
 func ValidAgentPresets() []AgentPreset {
-	return []AgentPreset{PresetStandard, PresetPTC, PresetMinimal, PresetCordis}
+	specs := AgentPresetSpecs()
+	out := make([]AgentPreset, 0, len(specs))
+	for _, s := range specs {
+		out = append(out, s.ID)
+	}
+	return out
 }
 
 // NormalizeAgentPreset parses a preset name, returning ok=false if unknown.
@@ -93,36 +160,95 @@ func NormalizeAgentPreset(raw string) (AgentPreset, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "standard", "default":
 		return PresetStandard, true
+	case "chat":
+		return PresetChat, true
 	case "ptc":
 		return PresetPTC, true
 	case "minimal":
 		return PresetMinimal, true
-	case "cordis", "creator":
-		return PresetCordis, true
 	default:
 		return "", false
 	}
 }
 
+// PresetOrder returns the upstream display order of an agent preset.
+func PresetOrder(p AgentPreset) int {
+	for _, s := range AgentPresetSpecs() {
+		if s.ID == p {
+			return s.Order
+		}
+	}
+	return 0
+}
+
+// PresetAvailabilityOf returns the availability metadata for an agent preset.
+func PresetAvailabilityOf(p AgentPreset) PresetAvailability {
+	for _, s := range AgentPresetSpecs() {
+		if s.ID == p {
+			return s.Availability
+		}
+	}
+	return PresetAvailable
+}
+
 // PresetDescription returns a concise description of a DSH agent preset.
 func PresetDescription(p AgentPreset) string {
-	switch p {
-	case PresetStandard:
-		return "Full toolset (filesystem, search, shell, jobs, goals, planning)"
-	case PresetPTC:
-		return "Programmatic Tool Calling workflow orchestration"
-	case PresetMinimal:
-		return "Minimal persistent shell + read_image toolset"
-	case PresetCordis:
-		return "Creator mode for inspecting and customizing Cordis plugins/patches"
+	for _, s := range AgentPresetSpecs() {
+		if s.ID == p {
+			return s.Description
+		}
+	}
+	return "Standard DeepSeek Harness preset"
+}
+
+// CordisPackageAlias returns the paired name for cordis and @deepseek-ai/cordis,
+// or "" when name is not part of the alias pair.
+func CordisPackageAlias(name string) string {
+	switch strings.TrimSpace(name) {
+	case cordisLegacyPackage:
+		return CordisPackage
+	case CordisPackage:
+		return cordisLegacyPackage
 	default:
-		return "Standard DeepSeek Harness preset"
+		return ""
 	}
 }
 
-// ValidPermissionPresets returns the 3 official DSH permission presets.
+// CanonicalCordisPackage resolves both names of the Cordis package alias pair
+// to the canonical @deepseek-ai/cordis package name.
+func CanonicalCordisPackage(name string) string {
+	n := strings.TrimSpace(name)
+	if n == cordisLegacyPackage {
+		return CordisPackage
+	}
+	return n
+}
+
+// SameCordisPackage reports whether two names denote the same Cordis package.
+func SameCordisPackage(a, b string) bool {
+	return CanonicalCordisPackage(a) == CanonicalCordisPackage(b)
+}
+
+// NormalizeCordisServiceKey canonicalizes a Cordis service key to the current
+// ":" separator while accepting legacy "." separators. Package and path names
+// (scoped names or values containing "/") are left untouched.
+func NormalizeCordisServiceKey(key string) string {
+	k := strings.TrimSpace(key)
+	if k == "" || strings.HasPrefix(k, "@") || strings.Contains(k, "/") {
+		return k
+	}
+	return strings.ReplaceAll(k, ".", ":")
+}
+
+// SameCordisServiceKey reports whether two Cordis service keys denote the same
+// service across the legacy "." and current ":" separator conventions.
+func SameCordisServiceKey(a, b string) bool {
+	return NormalizeCordisServiceKey(a) == NormalizeCordisServiceKey(b)
+}
+
+// ValidPermissionPresets returns the official DSH permission presets plus Auto.
 func ValidPermissionPresets() []PermissionPreset {
-	return []PermissionPreset{PermReadOnly, PermWorkspaceWrite, PermDangerFullAccess}
+	return []PermissionPreset{PermReadOnly, PermWorkspaceWrite, PermDangerFullAccess, PermAuto}
 }
 
 // NormalizePermissionPreset parses a permission preset name.
@@ -134,8 +260,49 @@ func NormalizePermissionPreset(raw string) (PermissionPreset, bool) {
 		return PermWorkspaceWrite, true
 	case "danger-full-access", "full-access", "full", "danger":
 		return PermDangerFullAccess, true
+	case "auto":
+		return PermAuto, true
 	default:
 		return "", false
+	}
+}
+
+// ShouldSkipConfirmation reports whether the preset's GUI risk confirmation is
+// opted out via the skipConfirmations setting.
+func ShouldSkipConfirmation(p PermissionPreset, skipConfirmations []string) bool {
+	for _, s := range skipConfirmations {
+		if strings.EqualFold(strings.TrimSpace(s), string(p)) {
+			return true
+		}
+	}
+	return false
+}
+
+// BuildPermissionCatalog constructs the client-facing permission catalog.
+// Auto advertises requiresConfirmation unless listed in skipConfirmations and
+// is omitted while its integration is unavailable.
+func BuildPermissionCatalog(defaultPreset PermissionPreset, skipConfirmations []string, autoAvailable bool) PermissionCatalog {
+	base := []PermissionPreset{PermReadOnly, PermWorkspaceWrite, PermDangerFullAccess}
+	if autoAvailable {
+		base = append(base, PermAuto)
+	}
+	options := make([]PermissionOption, 0, len(base))
+	for _, p := range base {
+		opt := PermissionOption{Value: p, Name: PermissionLabel(p)}
+		if p == PermAuto {
+			opt.Name = "Auto"
+			opt.Description = "Per-response review: execute freely, but review each response before it is accepted."
+			opt.RequiresConfirmation = !ShouldSkipConfirmation(PermAuto, skipConfirmations)
+		}
+		options = append(options, opt)
+	}
+	if defaultPreset == "" || (defaultPreset == PermAuto && !autoAvailable) {
+		defaultPreset = PermWorkspaceWrite
+	}
+	return PermissionCatalog{
+		Options:        options,
+		DefaultOptions: append([]PermissionOption(nil), options...),
+		DefaultPreset:  defaultPreset,
 	}
 }
 
@@ -162,6 +329,8 @@ func PermissionLabel(p PermissionPreset) string {
 		return "workspace-write"
 	case PermDangerFullAccess:
 		return "danger-full-access"
+	case PermAuto:
+		return "auto"
 	default:
 		return "workspace-write"
 	}
@@ -175,7 +344,7 @@ func permissionStrictness(p PermissionPreset) int {
 		return 0
 	case PermWorkspaceWrite:
 		return 1
-	case PermDangerFullAccess:
+	case PermDangerFullAccess, PermAuto:
 		return 2
 	default:
 		return 1
@@ -188,7 +357,17 @@ func IsStricterPermission(candidate, current PermissionPreset) bool {
 }
 
 // EvaluateToolCall enforces DSH Plan Mode and Permission Presets on EventToolCall.
+// Auto is treated as available; use EvaluateToolCallWithAuto when the Auto
+// review integration's availability is known.
 func EvaluateToolCall(preset PermissionPreset, planMode bool, toolName string, input map[string]any) ToolVerdict {
+	return EvaluateToolCallWithAuto(preset, planMode, true, toolName, input)
+}
+
+// EvaluateToolCallWithAuto enforces DSH Plan Mode and Permission Presets on
+// EventToolCall. When preset is Auto and autoAvailable is false, the guard
+// fails closed and denies the call: a session still selecting Auto without
+// its integration must never run tools unreviewed.
+func EvaluateToolCallWithAuto(preset PermissionPreset, planMode, autoAvailable bool, toolName string, input map[string]any) ToolVerdict {
 	name := strings.ToLower(strings.TrimSpace(toolName))
 	readOnly := isReadOnlyTool(name)
 	shellTool := isShellTool(name)
@@ -234,6 +413,23 @@ func EvaluateToolCall(preset PermissionPreset, planMode bool, toolName string, i
 
 	case PermDangerFullAccess:
 		return ToolVerdict{Decision: DecisionAllow, Mutating: mutating}
+
+	case PermAuto:
+		if !autoAvailable {
+			return ToolVerdict{
+				Decision: DecisionDeny,
+				Reason:   "Auto mode is not available, so this call was not executed.",
+				Mutating: mutating,
+			}
+		}
+		if readOnly {
+			return ToolVerdict{Decision: DecisionAllow, Mutating: false}
+		}
+		return ToolVerdict{
+			Decision: DecisionPrompt,
+			Reason:   fmt.Sprintf("Auto mode per-response review requires confirmation for mutating tool %q.", toolName),
+			Mutating: true,
+		}
 
 	default:
 		return ToolVerdict{Decision: DecisionAllow, Mutating: mutating}
@@ -330,10 +526,17 @@ func LoadDSHConfigWithTrust(cwd, homeDir, profileName string, projectTrusted boo
 	}
 
 	pluginByID := make(map[string]PluginEntry)
-	pluginOrder := make([]string, 0, 16)
+	pluginOrder := make([]string, 0, 24)
 	upsertPlugin := func(p PluginEntry) {
 		if p.ID == "" {
 			return
+		}
+		// cordis and @deepseek-ai/cordis are one package for resolution and
+		// conflict purposes; legacy service keys use "." where current ones use ":".
+		p.ID = CanonicalCordisPackage(p.ID)
+		p.ID = NormalizeCordisServiceKey(p.ID)
+		if p.Package != "" {
+			p.Package = CanonicalCordisPackage(p.Package)
 		}
 		if _, exists := pluginByID[p.ID]; !exists {
 			pluginOrder = append(pluginOrder, p.ID)
@@ -341,17 +544,10 @@ func LoadDSHConfigWithTrust(cwd, homeDir, profileName string, projectTrusted boo
 		pluginByID[p.ID] = p
 	}
 
-	// Default core Cordis services modeled after dsh-base.
-	for _, baseID := range []string{
-		"session-persistence-jsonl",
-		"permission-presets",
-		"plan-mode",
-		"jobs-local",
-		"command-goal",
-		"command-compact",
-		"command-feedback",
-	} {
-		upsertPlugin(PluginEntry{ID: baseID, Package: "@deepseek-ai/dsh-base", Enabled: true, Source: "default"})
+	// Default core Cordis services modeled after dsh-base (including the
+	// auxiliary-model slots and session-search-sqlite row).
+	for _, p := range defaultBasePlugins() {
+		upsertPlugin(p)
 	}
 
 	// 1. Read profiles/<name>/package.json (dsh.profile.bundles + dependencies).
@@ -423,7 +619,43 @@ func LoadDSHConfigWithTrust(cwd, homeDir, profileName string, projectTrusted boo
 	for _, id := range pluginOrder {
 		cfg.Plugins = append(cfg.Plugins, pluginByID[id])
 	}
+
+	// Derive the auxiliary-model slot roster and session-search-sqlite config
+	// from the resolved Cordis rows.
+	for _, p := range cfg.Plugins {
+		if strings.HasPrefix(p.ID, "auxiliary-model-") && p.Package == "@deepseek-ai/dsh-auxiliary-model/slot" && p.Enabled {
+			cfg.AuxiliaryModelSlots = append(cfg.AuxiliaryModelSlots, strings.TrimPrefix(p.ID, "auxiliary-model-"))
+		}
+		if p.ID == "session-search-sqlite" {
+			search := &SessionSearchConfig{Enabled: p.Enabled}
+			if v, ok := p.Config["warmup"]; ok {
+				search.Warmup = strings.EqualFold(strings.TrimSpace(v), "true")
+			}
+			cfg.SessionSearch = search
+		}
+	}
 	return cfg
+}
+
+// defaultBasePlugins returns the core Cordis rows modeled after dsh-base.
+func defaultBasePlugins() []PluginEntry {
+	return []PluginEntry{
+		{ID: "session-persistence-jsonl", Package: "@deepseek-ai/dsh-session-persistence-jsonl", Enabled: true, Source: "default"},
+		{ID: "auxiliary-model", Package: "@deepseek-ai/dsh-auxiliary-model", Enabled: true, Source: "default"},
+		{ID: "auxiliary-model-session-title", Package: "@deepseek-ai/dsh-auxiliary-model/slot", Enabled: true, Source: "default"},
+		{ID: "auxiliary-model-timeline-report", Package: "@deepseek-ai/dsh-auxiliary-model/slot", Enabled: true, Source: "default"},
+		{ID: "auxiliary-model-translation", Package: "@deepseek-ai/dsh-auxiliary-model/slot", Enabled: true, Source: "default"},
+		{ID: "auxiliary-model-auto-review", Package: "@deepseek-ai/dsh-auxiliary-model/slot", Enabled: true, Source: "default"},
+		{ID: "working-directory-context", Package: "@deepseek-ai/dsh-working-directory-context", Enabled: true, Source: "default"},
+		{ID: "session-environment", Package: "@deepseek-ai/dsh-session-environment", Enabled: true, Source: "default"},
+		{ID: "session-search-sqlite", Package: "@deepseek-ai/dsh-session-search-sqlite", Enabled: true, Source: "default", Config: map[string]string{"warmup": "false"}},
+		{ID: "permission-presets", Package: "@deepseek-ai/dsh-permission-presets", Enabled: true, Source: "default"},
+		{ID: "plan-mode", Package: "@deepseek-ai/dsh-plan-mode", Enabled: true, Source: "default"},
+		{ID: "jobs-local", Package: "@deepseek-ai/dsh-jobs-local", Enabled: true, Source: "default"},
+		{ID: "command-goal", Package: "@deepseek-ai/dsh-command-goal", Enabled: true, Source: "default"},
+		{ID: "command-compact", Package: "@deepseek-ai/dsh-command-compact", Enabled: true, Source: "default"},
+		{ID: "command-feedback", Package: "@deepseek-ai/dsh-command-feedback", Enabled: true, Source: "default"},
+	}
 }
 
 // applyCordisPatchFile parses Cordis YAML patch entries read-only without external deps.
@@ -439,16 +671,26 @@ func applyCordisPatchFile(path, source string, cfg *DSHConfig, upsert func(Plugi
 		}
 		current = nil
 	}
+	inConfig := false
+	configIndent := -1
 
 	sc := bufio.NewScanner(strings.NewReader(string(raw)))
 	for sc.Scan() {
 		line := sc.Text()
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		if idx := strings.Index(line, "#"); idx >= 0 && !strings.Contains(line[:idx], ":") {
+			line = line[:idx]
+		}
+		if strings.TrimSpace(line) == "" {
 			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		trimmed := strings.TrimSpace(line)
+		if inConfig && indent <= configIndent {
+			inConfig = false
 		}
 		if strings.HasPrefix(trimmed, "- ") {
 			flush()
+			inConfig = false
 			trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, "- "))
 			current = &PluginEntry{Enabled: true, Source: source}
 		}
@@ -456,19 +698,36 @@ func applyCordisPatchFile(path, source string, cfg *DSHConfig, upsert func(Plugi
 		if !ok {
 			continue
 		}
+		if inConfig {
+			if current != nil && val != "" {
+				if current.Config == nil {
+					current.Config = make(map[string]string)
+				}
+				current.Config[key] = val
+			}
+			continue
+		}
 		switch key {
 		case "id", "name":
 			if current == nil {
 				current = &PluginEntry{Enabled: true, Source: source}
 			}
-			current.ID = val
+			current.ID = CanonicalCordisPackage(val)
 		case "package", "plugin":
 			if current == nil {
 				current = &PluginEntry{Enabled: true, Source: source}
 			}
 			current.Package = val
 			if current.ID == "" {
-				current.ID = val
+				current.ID = CanonicalCordisPackage(val)
+			}
+		case "config":
+			if current != nil {
+				if current.Config == nil {
+					current.Config = make(map[string]string)
+				}
+				inConfig = true
+				configIndent = indent
 			}
 		case "enabled":
 			if current != nil {
@@ -486,6 +745,8 @@ func applyCordisPatchFile(path, source string, cfg *DSHConfig, upsert func(Plugi
 			if p, ok := NormalizePermissionPreset(val); ok {
 				cfg.PermissionPreset = p
 			}
+		case "skipConfirmations", "skip_confirmations":
+			cfg.SkipConfirmations = parseYAMLList(val)
 		case "model", "defaultModel", "default_model":
 			if val != "" {
 				cfg.DefaultModel = val
@@ -497,6 +758,23 @@ func applyCordisPatchFile(path, source string, cfg *DSHConfig, upsert func(Plugi
 		}
 	}
 	flush()
+}
+
+// parseYAMLList parses simple flow or comma-separated YAML scalar lists.
+func parseYAMLList(raw string) []string {
+	v := strings.TrimSpace(raw)
+	v = strings.TrimPrefix(v, "[")
+	v = strings.TrimSuffix(v, "]")
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(v, ",") {
+		if item := trimQuotes(strings.TrimSpace(part)); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func parseCredentialsSummary(content string, cfg *DSHConfig) {
