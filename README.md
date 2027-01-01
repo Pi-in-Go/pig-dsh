@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Pi-in-Go/pig-dsh/main/assets/card.webp" alt="pig-dsh — PiG Piglet" width="100%">
+</p>
+
 <h1 align="center">pig-dsh</h1>
 
 <p align="center">
