@@ -65,3 +65,7 @@ go -C piglets/pig-dsh/frontend test -count=1 ./...
 ## Upstream and license
 
 Unofficial Go port of [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness); not affiliated with or endorsed by DeepSeek. Licensed under [MIT](LICENSE); see [`components/pig-dsh/provenance.json`](components/pig-dsh/provenance.json) and [`piglets/pig-dsh/PARITY.md`](piglets/pig-dsh/PARITY.md).
+
+## Trademark
+
+PiG is an independent project inspired by Pi. Pi is a trademark of Earendil Inc. PiG is not affiliated with, endorsed by, or sponsored by Earendil Inc.
